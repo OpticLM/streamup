@@ -23,6 +23,7 @@
   "files": ["dist/**/*.mjs", "dist/**/*.d.mts", "dist/styles.css", "LICENSE"],
   "scripts": {
     "build": "tsdown",
+    "demo": "vite --host 0.0.0.0 demo",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
