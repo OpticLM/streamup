@@ -39,7 +39,7 @@ export function PeleRenderer({
     [idPrefix, options],
   )
   const html = useMemo(
-    () => plugin.render({ code, language: 'mermaid', isIncomplete }),
+    () => plugin.render({ code, language: 'mermaid', meta: '', isIncomplete }),
     [plugin, code, isIncomplete],
   )
 

@@ -1,4 +1,4 @@
-import type { CodeHighlighterPlugin, CodeOptions } from '@pierre/words/html'
+import type { CodeHighlighterPlugin } from '@pierre/words/html'
 import type { ReactNode } from 'react'
 
 /**
@@ -13,7 +13,13 @@ import type { ReactNode } from 'react'
  *   `Streamup`'s `caret` is on. Render it at the end of the code, or leave
  *   it out.
  */
-export type CodeBlockProps = CodeOptions & { children?: ReactNode }
+export interface CodeBlockProps {
+  code: string
+  language: string
+  meta?: string
+  isIncomplete: boolean
+  children?: ReactNode
+}
 
 export interface CodeBlockRendererProps extends CodeBlockProps {
   /**
@@ -32,6 +38,7 @@ export interface CodeBlockRendererProps extends CodeBlockProps {
 export function CodeBlock({
   code,
   language,
+  meta = '',
   isIncomplete,
   highlighter,
   children,
@@ -42,7 +49,7 @@ export function CodeBlock({
     children != null && code.endsWith('\n') ? code.slice(0, -1) : code
   const className = language ? `language-${language}` : undefined
   const html =
-    highlighter?.highlight({ code: text, language, isIncomplete }) ?? null
+    highlighter?.highlight({ code: text, language, meta, isIncomplete }) ?? null
   return (
     <pre data-markdown-incomplete={isIncomplete ? '' : undefined}>
       <code className={className}>

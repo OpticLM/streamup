@@ -161,7 +161,6 @@ function App() {
   const [controls, setControls] = useState(DEFAULT_CONTROLS)
   const [selectedPreset, setSelectedPreset] = useState('balanced')
   const [clock, setClock] = useState(0)
-  const [performancePulse, setPerformancePulse] = useState(0)
   const [renderStats, setRenderStats] =
     useState<PerformanceStats>(EMPTY_PERFORMANCE)
 
@@ -279,7 +278,6 @@ function App() {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setPerformancePulse((value) => value + 1)
       setRenderStats({ ...performanceRef.current })
     }, 400)
     return () => window.clearInterval(timer)
@@ -336,7 +334,7 @@ function App() {
     if (startedAtRef.current === null) return 0
     const end = finishedAtRef.current ?? clock
     return Math.max(0, end - startedAtRef.current)
-  }, [clock, runState, cursor, performancePulse])
+  }, [clock])
 
   const sourceLength = Array.from(sourceText).length
   const progress = sourceLength === 0 ? 0 : (cursor / sourceLength) * 100
@@ -503,11 +501,7 @@ function App() {
           </ControlSection>
 
           <ControlSection title="输入节奏" number="02">
-            <div
-              className="segmented-control"
-              role="group"
-              aria-label="delivery mode"
-            >
+            <fieldset className="segmented-control" aria-label="delivery mode">
               <button
                 className={controls.deliveryMode === 'steady' ? 'selected' : ''}
                 type="button"
@@ -522,7 +516,7 @@ function App() {
               >
                 突发输入
               </button>
-            </div>
+            </fieldset>
             <NumberField
               label="每次 chunk"
               suffix="cp"

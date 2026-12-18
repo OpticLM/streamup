@@ -5,6 +5,19 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FootnoteRefProps } from './footnote/types.js'
 import { Streamup } from './streamup.js'
 
+type NoteLog = [label: string, content: string][]
+
+let recordedNoteLog: NoteLog | undefined
+
+const Note = ({ label, children }: FootnoteRefProps) =>
+  createElement('span', { 'data-note': label }, children ?? '?')
+
+const RecordedNote = ({ label, children }: FootnoteRefProps) => {
+  if (children !== undefined && recordedNoteLog !== undefined)
+    recordedNoteLog.push([label, renderToStaticMarkup(children)])
+  return createElement('sup', null, label)
+}
+
 describe('Streamup', () => {
   it('renders basic markdown', () => {
     const html = renderToStaticMarkup(createElement(Streamup, null, '# Hello'))
@@ -570,22 +583,17 @@ describe('Streamup adaptive pacing', () => {
 describe('Streamup inline footnotes', () => {
   afterEach(() => {
     cleanup()
+    recordedNoteLog = undefined
   })
 
-  const Note = ({ label, children }: FootnoteRefProps) =>
-    createElement('span', { 'data-note': label }, children ?? '?')
   const inline = { footnotes: 'inline', components: { 'footnote-ref': Note } }
   const html = (md: string) =>
     renderToStaticMarkup(createElement(Streamup, inline, md))
 
   /** A `footnote-ref` that logs every render that carries content. */
   function recordNotes() {
-    const log: [label: string, content: string][] = []
-    const RecordedNote = ({ label, children }: FootnoteRefProps) => {
-      if (children !== undefined)
-        log.push([label, renderToStaticMarkup(children)])
-      return createElement('sup', null, label)
-    }
+    const log: NoteLog = []
+    recordedNoteLog = log
     return { log, components: { 'footnote-ref': RecordedNote } }
   }
 

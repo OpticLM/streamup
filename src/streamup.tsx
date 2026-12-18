@@ -176,7 +176,6 @@ export function Streamup({
   }, [blocks, definitions, renderComponents, footnotes, fade, shape, caretAt])
 
   const body = rendered.blocks.map((element, i) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: blocks are positional during streaming
     <Fragment key={i}>{element}</Fragment>
   ))
   if (footnotes === 'section') return <>{body}</>

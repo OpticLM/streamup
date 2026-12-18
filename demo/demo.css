@@ -28,10 +28,12 @@ button,
 select {
   cursor: pointer;
 }
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
+:where(
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible
+) {
   outline: 2px solid #cfef64;
   outline-offset: 2px;
 }
@@ -117,7 +119,7 @@ textarea:focus-visible {
   letter-spacing: 0.2em;
   margin: 0 0 16px;
 }
-.eyebrow span {
+:where(.eyebrow) span {
   color: #cfef64;
   margin-left: 5px;
 }
@@ -165,10 +167,10 @@ textarea:focus-visible {
   letter-spacing: 0.18em;
   margin: 0 0 4px;
 }
-.intro-note span:last-child {
+:where(.intro-note span:last-child) {
   color: #858d9a;
 }
-.intro-note code {
+:where(.intro-note) code {
   color: #d6d9df;
   font-size: 10px;
 }
@@ -208,7 +210,7 @@ textarea:focus-visible {
 .metric strong.accent {
   color: #cfef64;
 }
-.metric span {
+:where(.metric span) {
   display: block;
   color: #666e7b;
   font-size: 10px;
@@ -258,7 +260,7 @@ textarea:focus-visible {
   white-space: nowrap;
   padding-top: 7px;
 }
-.state-badge > span {
+:where(.state-badge) > span {
   width: 5px;
   height: 5px;
   background: #555d69;
@@ -267,14 +269,14 @@ textarea:focus-visible {
 .state-badge.state-running {
   color: #cfef64;
 }
-.state-badge.state-running > span {
+:where(.state-badge.state-running) > span {
   background: #cfef64;
   box-shadow: 0 0 0 3px #cfef6420;
 }
 .state-badge.state-paused {
   color: #f5c96b;
 }
-.state-badge.state-paused > span {
+:where(.state-badge.state-paused) > span {
   background: #f5c96b;
 }
 .state-badge.state-done {
@@ -336,7 +338,7 @@ textarea:focus-visible {
   gap: 8px;
   margin-bottom: 15px;
 }
-.control-section-heading > span {
+:where(.control-section-heading > span) {
   color: #cfef64;
   font-size: 9px;
   font-variant-numeric: tabular-nums;
@@ -391,7 +393,7 @@ textarea {
 }
 textarea:focus,
 select:focus,
-.number-input-wrap input:focus {
+:where(.number-input-wrap) input:focus {
   border-color: #63733b;
   outline: 0;
 }
@@ -412,7 +414,7 @@ select:focus,
   background: #1a1f28;
   border: 1px solid #303641;
   border-radius: 6px;
-  margin-bottom: 13px;
+  margin: 0 0 13px;
 }
 .segmented-control button {
   border: 0;
@@ -549,7 +551,7 @@ select:focus,
   border: 1px solid #58616e;
   border-radius: 50%;
 }
-.window-dots i:first-child {
+:where(.window-dots) i:first-child {
   border-color: #cfef64;
   background: #cfef64;
 }
@@ -624,7 +626,7 @@ select:focus,
   margin: 24px 0;
   padding: 4px 0 4px 18px;
 }
-.markdown-body code {
+:where(.markdown-body) code {
   color: #4e6226;
   background: #e3e7d7;
   border-radius: 3px;
@@ -643,7 +645,7 @@ select:focus,
   overflow-x: auto;
   padding: 18px 20px;
 }
-.markdown-body pre code {
+:where(.markdown-body) pre code {
   background: transparent;
   color: inherit;
   padding: 0;
@@ -703,7 +705,7 @@ select:focus,
   color: #59722c;
   font-size: 11px;
 }
-.empty-state button span {
+:where(.empty-state) button span {
   font-size: 15px;
   margin-left: 4px;
 }
