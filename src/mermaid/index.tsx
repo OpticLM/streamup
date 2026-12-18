@@ -49,7 +49,12 @@ export function MermaidRenderer({
 
   if (isIncomplete || failed || svg === null)
     return (
-      <CodeBlock code={code} language="mermaid" isIncomplete={isIncomplete} />
+      <CodeBlock
+        code={code}
+        language="mermaid"
+        meta=""
+        isIncomplete={isIncomplete}
+      />
     )
 
   return (
