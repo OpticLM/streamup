@@ -1,7 +1,7 @@
+import type { MermaidPlugin } from '@pierre/words/html'
 import { createMermaidPlugin } from '@pierre/words/mermaid'
 import type { RenderOptions } from 'pele'
-import { render } from 'pele'
-import { useId, useMemo } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { CodeBlock } from '../code-block.js'
 
 export type { RenderOptions as PeleOptions } from 'pele'
@@ -19,10 +19,16 @@ export interface PeleRendererProps {
   options?: RenderOptions
 }
 
+interface PluginState {
+  idPrefix: string
+  options?: RenderOptions
+  plugin: MermaidPlugin
+}
+
 /**
  * Draws Mermaid source as SVG with Pele, through Words' Mermaid plugin
- * (`@pierre/words/mermaid`). Pele renders synchronously, so the diagram is in
- * the first render, on the server too.
+ * (`@pierre/words/mermaid`). Pele is loaded and invoked only in an effect, so
+ * server rendering stays deterministic and does not depend on canvas metrics.
  */
 export function PeleRenderer({
   code,
@@ -32,19 +38,51 @@ export function PeleRenderer({
   // Pele's default `idPrefix` is a constant, so inlining several diagrams on
   // one page would repeat their SVG ids. A per-instance prefix keeps them unique.
   const idPrefix = `pele-${useId().replace(/:/g, '_')}`
+  const [html, setHtml] = useState<string | null>(null)
   // The plugin remembers the last diagram of an open fence, so it lives as
   // long as the block does.
-  const plugin = useMemo(
-    () => createMermaidPlugin({ render }, { idPrefix, ...options }),
-    [idPrefix, options],
-  )
-  const html = useMemo(
-    () => plugin.render({ code, language: 'mermaid', meta: '', isIncomplete }),
-    [plugin, code, isIncomplete],
-  )
+  const plugin = useRef<PluginState | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setHtml(null)
+    import('pele')
+      .then(({ render }) => {
+        if (cancelled) return
+        let current = plugin.current
+        if (current?.idPrefix !== idPrefix || current.options !== options) {
+          current = {
+            idPrefix,
+            options,
+            plugin: createMermaidPlugin({ render }, { idPrefix, ...options }),
+          }
+          plugin.current = current
+        }
+        const next = current.plugin.render({
+          code,
+          language: 'mermaid',
+          meta: '',
+          isIncomplete,
+        })
+        if (!cancelled) setHtml(next)
+      })
+      .catch(() => {
+        if (!cancelled) setHtml(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [idPrefix, options, code, isIncomplete])
 
   if (html === null)
-    return <CodeBlock code={code} language="mermaid" isIncomplete={false} />
+    return (
+      <CodeBlock
+        code={code}
+        language="mermaid"
+        meta=""
+        isIncomplete={isIncomplete}
+      />
+    )
   // An open fence with no diagram yet shows nothing.
   if (html === '') return null
   return (

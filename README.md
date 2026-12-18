@@ -52,7 +52,7 @@ When `streaming` flips to `false` the buffer flushes instantly — the full docu
 </Streamup>
 ```
 
-Internally a Words session renders the revealed text to HTML, keeping completed blocks and reparsing only the unfinished end. Streamup splits that HTML into its top-level blocks (paragraphs, code, lists, …) and caches the React element of each, so per-tick cost stays flat as the buffer grows. Once a footnote or link reference definition appears, Words renders the whole document on every tick; unchanged blocks still come from the cache.
+Internally Words' HTML renderer renders the revealed text, keeping completed blocks and reparsing only the unfinished end. Streamup splits that HTML into its top-level blocks (paragraphs, code, lists, …) and caches the React element of each, so per-tick cost stays flat as the buffer grows. Once a footnote or link reference definition appears, Words renders the whole document on every tick; unchanged blocks still come from the cache.
 
 While streaming, a code fence that hasn't closed yet renders as `<pre data-markdown-incomplete>`, and a link still waiting for its URL as `<a data-markdown-incomplete>`, in case you want to style them.
 
@@ -89,7 +89,8 @@ Inline code is native `<code>`. Every fenced code block renders through `compone
 | Prop           | Type      | Description                                                                                                   |
 | -------------- | --------- | ------------------------------------------------------------------------------------------------------------- |
 | `code`         | `string`  | The block's lines, each ending with LF. While the fence streams, its last line has no LF until it is complete |
-| `language`     | `string`  | The first word of the info string, or `''`                                                                    |
+| `language`     | `string`  | The first word of the info string, or `'text'`                                                                |
+| `meta`         | `string`  | The rest of the info string after the language, trimmed                                                       |
 | `isIncomplete` | `boolean` | The fence is still open and more text is coming                                                               |
 
 The default is `CodeBlock`: native `<pre><code class="language-…">`, which is what shadcn/typeset styles, marked `<pre data-markdown-incomplete>` while the fence streams.
@@ -202,7 +203,7 @@ const components = {
 </Streamup>
 ````
 
-Pele renders synchronously, so a diagram is there in the first render, in server-rendered HTML too, and its source never flashes. While the fence streams, the diagram grows with each complete line, and a line that does not parse keeps the last diagram; an open fence with no diagram yet shows nothing. Once the fence closes, source Pele cannot render (a syntax error, an unsupported diagram type, a size limit) shows as code. `@opticlm/streamup/pele` imports all of Pele, so load the component lazily if your bundle size matters. Or render directly:
+Pele renders on the client after mount; server-rendered HTML contains a source fallback because Pele's text measurement depends on browser canvas metrics. While the fence streams, the diagram grows with each complete line, and a line that does not parse keeps the last diagram; an open fence with no diagram yet shows nothing. Once the fence closes, source Pele cannot render (a syntax error, an unsupported diagram type, a size limit) shows as code. `@opticlm/streamup/pele` imports all of Pele, so load the component lazily if your bundle size matters. Or render directly:
 
 ```tsx
 import { PeleRenderer } from '@opticlm/streamup/pele'
