@@ -12,10 +12,11 @@ const render = (md: string, props: StreamupProps = {}) =>
   renderToStaticMarkup(createElement(Streamup, props, md))
 
 // Shows exactly what a `code-block` component receives.
-const Probe = ({ code, language, isIncomplete }: CodeBlockProps) =>
+const Probe = ({ code, language, meta, isIncomplete }: CodeBlockProps) =>
   createElement('i', {
     'data-code': code,
     'data-language': language,
+    'data-meta': meta,
     'data-incomplete': String(isIncomplete),
   })
 const probe = (md: string, streaming = false) =>
@@ -31,9 +32,10 @@ describe('code blocks', () => {
 
   it('hand every fence to components["code-block"]', () => {
     expect(probe('```ts title="a.ts"\nlet a\n```')).toBe(
-      '<i data-code="let a\n" data-language="ts" data-incomplete="false"></i>',
+      '<i data-code="let a\n" data-language="ts" data-meta="title=&quot;a.ts&quot;" data-incomplete="false"></i>',
     )
-    expect(probe('    indented\n')).toContain('data-language=""')
+    expect(probe('    indented\n')).toContain('data-language="text"')
+    expect(probe('    indented\n')).toContain('data-meta=""')
   })
 
   it('leave inline code alone', () => {

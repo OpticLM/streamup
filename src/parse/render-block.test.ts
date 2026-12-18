@@ -14,7 +14,9 @@ describe('rendering', () => {
     )
     expect(html).toContain('<th style="text-align:center">B</th>')
     expect(html).toContain('<del>gone</del> <code>code</code>')
-    expect(html).toContain('<input disabled="" type="checkbox" checked=""/>')
+    expect(html).toContain(
+      '<input disabled="" type="checkbox" readOnly="" checked=""/>',
+    )
   })
 
   it('renders fenced code with a language class', () => {
@@ -54,10 +56,10 @@ describe('rendering', () => {
 
   it('drops unsafe URLs and keeps safe ones', () => {
     const html = render(
-      '[a](javascript:alert(1)) [b](https://x.y) [c](/rel) [d](mailto:a@b.c) ![e](data:image/png;base64,x)',
+      '[a](javascript:alert(1)) [b](https://x.y) [c](/rel) [d](mailto:a@b.c) [e](//evil.test) ![f](data:image/png;base64,x) ![g](//evil.test/image.png)',
     )
     expect(html).toBe(
-      '<p><a>a</a> <a href="https://x.y">b</a> <a href="/rel">c</a> <a href="mailto:a@b.c">d</a> <img alt="e"/></p>',
+      '<p><a>a</a> <a href="https://x.y">b</a> <a href="/rel">c</a> <a href="mailto:a@b.c">d</a> <a>e</a>  </p>',
     )
   })
 

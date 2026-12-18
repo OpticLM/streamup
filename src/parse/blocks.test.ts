@@ -1,4 +1,5 @@
 import { createHtmlSession } from '@pierre/words'
+import { createHtmlRenderer } from '@pierre/words/html'
 import { describe, expect, it } from 'vitest'
 import {
   holdPendingFootnote,
@@ -9,6 +10,18 @@ import {
 
 const words = (md: string, incomplete = false) =>
   createHtmlSession().render(md, { incomplete, math: true }).html
+
+const currentWords = (md: string, incomplete = false) => {
+  const renderer = createHtmlRenderer({
+    cjk: true,
+    controls: false,
+    lineNumbers: false,
+    math: true,
+  })
+  const html = renderer.render(md, incomplete, incomplete).html
+  renderer.dispose()
+  return html
+}
 
 describe('splitHtml', () => {
   it('splits a document into its top-level elements', () => {
@@ -45,6 +58,14 @@ describe('splitHtml', () => {
   it('handles empty input', () => {
     expect(splitHtml(words(''))).toEqual([])
   })
+
+  it('splits the current HTML renderer output', () => {
+    const blocks = splitHtml(currentWords('intro\n\n```js\nlet a', true))
+    expect(blocks).toHaveLength(2)
+    expect(blocks[1]).toMatch(
+      /^<div data-markdown="code-block"[^>]*data-incomplete="true">.*<\/div>$/s,
+    )
+  })
 })
 
 describe('splitDocument', () => {
@@ -79,6 +100,15 @@ describe('splitDocument', () => {
   it('leaves out a definition with no content yet', () => {
     const { footnotes } = splitDocument(words('A[^1]\n\n[^1]:', true), 'inline')
     expect(footnotes.size).toBe(0)
+  })
+
+  it('lifts footnotes from the current HTML renderer output', () => {
+    const { blocks, footnotes } = splitDocument(
+      currentWords('A[^1].\n\n[^1]: One.'),
+      'inline',
+    )
+    expect(blocks).toHaveLength(1)
+    expect(footnotes).toEqual(new Map([['1', '<p data-markdown="p">One.</p>']]))
   })
 })
 
@@ -127,5 +157,13 @@ describe('settleOpenFence', () => {
   it('leaves closed fences alone', () => {
     const md = 'a\n\n```js\nlet\n```\n\nb'
     expect(settle(md, true)).toBe(words(md, true))
+  })
+
+  it('settles an open fence from the current HTML renderer', () => {
+    const md = '```js\nlet'
+    const html = settleOpenFence(currentWords(md, true), md, true)
+    expect(html).toContain('data-incomplete="true"')
+    expect(html).toContain('>let</span></code></pre>')
+    expect(html).not.toContain('>let\n</span></code></pre>')
   })
 })

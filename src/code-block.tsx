@@ -7,7 +7,8 @@ import type { ReactNode } from 'react'
  *
  * - `code`: the block's lines, each ending with LF. While the fence is still
  *   streaming, the last line has no LF until it is complete.
- * - `language`: the first word of the info string, or `''`.
+ * - `language`: the first word of the info string, or `'text'`.
+ * - `meta`: the rest of the info string after the language, trimmed.
  * - `isIncomplete`: the fence is still open and more text is coming.
  * - `children`: the caret, while the stream ends in this block and
  *   `Streamup`'s `caret` is on. Render it at the end of the code, or leave
@@ -16,7 +17,7 @@ import type { ReactNode } from 'react'
 export interface CodeBlockProps {
   code: string
   language: string
-  meta?: string
+  meta: string
   isIncomplete: boolean
   children?: ReactNode
 }
@@ -47,7 +48,8 @@ export function CodeBlock({
   // the block does not lose a line when the fence closes.
   const text =
     children != null && code.endsWith('\n') ? code.slice(0, -1) : code
-  const className = language ? `language-${language}` : undefined
+  const className =
+    language && language !== 'text' ? `language-${language}` : undefined
   const html =
     highlighter?.highlight({ code: text, language, meta, isIncomplete }) ?? null
   return (

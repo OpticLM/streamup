@@ -1,6 +1,6 @@
-import { createHtmlSession } from '@pierre/words'
+import { createHtmlRenderer } from '@pierre/words/html'
 import type { ReactNode } from 'react'
-import { Fragment, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { CodeBlock } from './code-block.js'
 import { FootnoteProvider, FootnoteRef } from './footnote/footnote-ref.js'
 import { FOOTNOTE_REF_TAG } from './footnote/inline-footnotes.js'
@@ -71,18 +71,35 @@ export function Streamup({
   // More is coming until the stream ends and pacing has revealed all of it.
   const live = streaming || source !== markdown
 
-  // A Words session keeps the completed HTML and reparses only the end.
-  const [session] = useState(createHtmlSession)
+  // Words' HTML renderer keeps the completed HTML and exposes code metadata.
+  const [renderer] = useState(() =>
+    createHtmlRenderer({
+      cjk: true,
+      controls: false,
+      lineNumbers: false,
+      math,
+    }),
+  )
+  useEffect(() => () => renderer.dispose(), [renderer])
+  const rendererMath = useRef(math)
   const html = useMemo(() => {
+    if (rendererMath.current !== math) {
+      renderer.configure(
+        {
+          cjk: true,
+          controls: false,
+          lineNumbers: false,
+          math,
+        },
+        true,
+      )
+      rendererMath.current = math
+    }
     const input =
       live && footnotes === 'inline' ? holdPendingFootnote(source) : source
-    const { html } = session.render(input, {
-      incomplete: live,
-      cjk: true,
-      math,
-    })
+    const { html } = renderer.render(input, live, live)
     return settleOpenFence(html, input, live)
-  }, [session, source, live, math, footnotes])
+  }, [renderer, source, live, math, footnotes])
   const { blocks, footnotes: definitions } = useMemo(
     () => splitDocument(html, footnotes),
     [html, footnotes],
@@ -141,6 +158,7 @@ export function Streamup({
         element = renderBlock(block, {
           components: renderComponents,
           footnotes,
+          incomplete: live,
           decorate: (tree) => {
             if (fade)
               nextFading.set(
@@ -173,7 +191,16 @@ export function Streamup({
     cacheRef.current.map = next
     cacheRef.current.fading = nextFading
     return result
-  }, [blocks, definitions, renderComponents, footnotes, fade, shape, caretAt])
+  }, [
+    blocks,
+    definitions,
+    renderComponents,
+    footnotes,
+    fade,
+    shape,
+    caretAt,
+    live,
+  ])
 
   const body = rendered.blocks.map((element, i) => (
     <Fragment key={i}>{element}</Fragment>

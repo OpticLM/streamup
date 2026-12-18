@@ -10,14 +10,13 @@ export interface SplitDocument {
 /** Elements Words writes without a closing tag or `/>`. */
 const VOID = /<(?:br|hr|img|input)[\s/>]/y
 
-/** The section Words appends for footnote definitions. */
-const FOOTNOTE_SECTION = '<section class="footnotes" data-footnotes>'
-
 /** Whether `block` is the footnote section Words appends. */
 export const isFootnoteSection = (block: string): boolean =>
-  block.startsWith(FOOTNOTE_SECTION)
+  block.startsWith('<section ') &&
+  block.includes('class="footnotes"') &&
+  block.includes('data-footnotes')
 
-const FOOTNOTE_ITEM = /^<li id="fn-([^"]+)">/
+const FOOTNOTE_ITEM = /^<li[^>]* id="fn-([^"]+)">/
 
 /** A footnote's links back to its references, which only the section needs. */
 const BACKREF = /\s*<a [^>]*class="footnote-backref"[^>]*>.*?<\/a>/g
@@ -62,10 +61,9 @@ export function splitDocument(
   if (footnotes === 'section' || !section || !isFootnoteSection(section))
     return { blocks, footnotes: new Map() }
   blocks.pop()
-  const list = section.slice(
-    section.indexOf('<ol>') + '<ol>'.length,
-    section.lastIndexOf('</ol>'),
-  )
+  const listStart = section.indexOf('<ol')
+  const listOpenEnd = section.indexOf('>', listStart) + 1
+  const list = section.slice(listOpenEnd, section.lastIndexOf('</ol>'))
   const contents = new Map<string, string>()
   for (const item of splitHtml(list)) {
     const open = FOOTNOTE_ITEM.exec(item)
@@ -81,6 +79,7 @@ export function splitDocument(
 }
 
 const OPEN_FENCE = '<pre data-markdown-incomplete>'
+const OPEN_WORDS_FENCE = '<div data-markdown="code-block"'
 
 /**
  * Words marks an open fence whether or not more text is coming, and ends its
@@ -96,12 +95,32 @@ export function settleOpenFence(
   markdown: string,
   live: boolean,
 ): string {
-  const at = html.indexOf(OPEN_FENCE)
-  if (at === -1) return html
+  const wordsAt = html.indexOf(OPEN_WORDS_FENCE)
+  const wordsEnd = html.indexOf('>', wordsAt)
+  const wordsOpen =
+    wordsAt !== -1 &&
+    wordsEnd !== -1 &&
+    html.slice(wordsAt, wordsEnd).includes('data-incomplete="true"')
+  if (wordsOpen) {
+    if (!live) {
+      const opening = html
+        .slice(wordsAt, wordsEnd)
+        .replace(' data-incomplete="true"', '')
+      return html.slice(0, wordsAt) + opening + html.slice(wordsEnd)
+    }
+    if (/[\n\r]$/.test(markdown)) return html
+    const end = html.indexOf('</span></code></pre>', wordsAt)
+    if (end === -1) return html
+    return html[end - 1] === '\n'
+      ? html.slice(0, end - 1) + html.slice(end)
+      : html
+  }
+  const legacyAt = html.indexOf(OPEN_FENCE)
+  if (legacyAt === -1) return html
   if (!live)
-    return `${html.slice(0, at)}<pre>${html.slice(at + OPEN_FENCE.length)}`
+    return `${html.slice(0, legacyAt)}<pre>${html.slice(legacyAt + OPEN_FENCE.length)}`
   if (/[\n\r]$/.test(markdown)) return html
-  const end = html.indexOf('</code></pre>', at)
+  const end = html.indexOf('</code></pre>', legacyAt)
   return html[end - 1] === '\n'
     ? html.slice(0, end - 1) + html.slice(end)
     : html
