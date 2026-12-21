@@ -957,3 +957,31 @@ select:focus,
     font-size: 8px;
   }
 }
+
+.live-card {
+  margin: 1em 0;
+  padding: 0.75em 1em;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 12px;
+}
+
+.live-card h4 {
+  margin: 0 0 0.5em;
+}
+
+.live-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25em;
+  margin: 0.5em 0;
+}
+
+.live-button {
+  padding: 0.4em 0.9em;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

@@ -3,9 +3,11 @@ import type * as React from 'react'
 import type { ComponentType } from 'react'
 import type { CodeBlockProps } from './code-block.js'
 import type { FootnoteMode, FootnoteRefProps } from './footnote/types.js'
+import type { Tags } from './live/directives.js'
+import type { CreateProgram } from './live/program.js'
 import type { CaretShape } from './parse/streaming.js'
 
-export type { CaretShape }
+export type { CaretShape, Tags }
 
 /**
  * Map tag names to React components, passed to `Streamup` as `components`.
@@ -80,4 +82,18 @@ export interface StreamupProps {
    * `@opticlm/streamup/styles.css`. Off by default.
    */
   caret?: CaretShape
+  /**
+   * The tags the Markdown may use, as raw HTML, each with the attributes it
+   * takes: its props, and with a `program`, the events it emits
+   * (`'v-on:click'`) and `'v-model'` if it has a value. Every tag also takes
+   * `hidden`. Map each to its component in `components`. Other raw HTML is
+   * dropped. Keep it stable.
+   */
+  tags?: Tags
+  /**
+   * Makes the document's program, which runs its `js live` fences and binds
+   * its directives (`:prop`, `v-on:event`, `v-model`). Called once the
+   * document has either, and only then. Read when the program is made.
+   */
+  program?: CreateProgram
 }

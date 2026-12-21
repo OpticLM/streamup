@@ -295,6 +295,112 @@ const components = useMemo(
 
 Every `[^label]` renders as a reference from the start, so no footnote syntax flashes as text: an unfinished `[^label` or definition opening at the end of the stream is held back. The definitions feed a footnote store, and each reference subscribes to its own footnote, so a footnote's content streams into its references while the rest of the document stays untouched.
 
+## Live components
+
+Markdown can carry an interface: components written as tags, and a few lines of JavaScript that give them state. Streamup parses neither itself. Words keeps the tags you declare, as raw HTML with Markdown inside, and streams them like any other block. Streamup renders each through `components`. A _program_ runs the code and holds the state.
+
+````markdown
+```js live
+const cookies = signal(10)
+```
+
+## Bake sale
+
+**<text :value="cookies() * 2"/>** dollars raised.
+
+<button v-on:click="cookies(cookies() + 1)">Sell a cookie</button>
+````
+
+```tsx
+import { Streamup, type Tags } from '@opticlm/streamup'
+import { createProgram } from '@opticlm/streamup/quickjs'
+
+const tags: Tags = {
+  text: ['value'],
+  button: ['variant', 'v-on:click'],
+}
+const components = { text: Text, button: Button }
+
+<Streamup streaming tags={tags} components={components} program={createProgram}>
+  {markdown}
+</Streamup>
+```
+
+### Tags
+
+`tags` names the tags the Markdown may use, with the attributes each takes. Map each one to its component in `components`. A component gets its attributes as props, as strings: `<slider min="0">` passes `min="0"`. Its content is Markdown when a blank line follows the opening tag, as in GFM's `<details>`. Raw HTML you do not declare is dropped, as before.
+
+Keep `tags` stable, since the parser is configured with it.
+
+### Directives
+
+With a `program`, an element can bind its props to the program's state, in Vue's syntax:
+
+| Directive                 | Means                                                                            |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| `:name="expression"`      | Prop `name` is the expression's value, and follows it as it changes.             |
+| `v-model="signal"`        | Prop `value` is the signal's value, and `onValueChange(value)` sets the signal.  |
+| `v-on:event="statements"` | `onEvent` runs the statements, with `$event` set to what the component reported. |
+| `:hidden="expression"`    | The element is not rendered while the expression is truthy. Every tag takes it.  |
+
+Any declared attribute can be bound with `:`. Events and `v-model` are what a component does, so list them among its attributes (`'v-on:click'`, `'v-model'`). Attribute names are lowercase, so name events with one word: `v-on:click` calls `onClick`.
+
+Expressions live only in attributes, never in Markdown text, where `*`, `$` and `<` mean something else. To show a value in text, bind a component to it, like `<text :value>` above.
+
+What crosses into the program is data: a component's callback reports a string, a number, an array or a plain object as `$event`, and an event object as `undefined`. What comes back is the JSON of each value.
+
+### Cells
+
+A ` ```js live ` fence is a _cell_ of the program. It does not show. Cells run once each, in document order, in one shared scope, as each fence closes. A later cell sees what an earlier one declared. An element appears once the program has its values. An expression that reads a name no cell has declared yet reads `undefined`, and updates once that cell runs. So write each cell before the elements that use it, and controls work while the rest of the answer streams in.
+
+State lives in the program, not in the components, so a control keeps its value while the text around it streams and re-renders. If a cell that already ran changes, the program starts over.
+
+### QuickJS
+
+`createProgram` from `@opticlm/streamup/quickjs` runs the code in [QuickJS](https://github.com/justjake/quickjs-emscripten), a JavaScript engine compiled to WebAssembly. It is a world of its own: the code reaches nothing of the page or the network. It has the language, plus the reactive core of [alien-signals](https://github.com/stackblitz/alien-signals):
+
+- `signal(initial)` makes a signal. Call it to read: `count()`. Call it with a value to write: `count(count() + 1)`.
+- `computed(() => …)` derives a value from signals, and recomputes only when they change.
+
+Each bound expression is an effect, so a change updates exactly the props that read it. There is no virtual DOM in the program and no component tree to reconcile: the document's structure is the Markdown, and only bound values change.
+
+```sh
+pnpm add quickjs-emscripten-core @jitl/quickjs-singlefile-browser-release-sync
+```
+
+```tsx
+import { createProgram } from '@opticlm/streamup/quickjs'
+
+const program = () =>
+  createProgram({
+    // Globals the code may call, only while it handles the user's event.
+    actions: { send: (text) => sendMessage(String(text)) },
+    timeout: 200, // ms one run of its code may take; default 200
+    memory: 32 * 1024 * 1024, // bytes; default 32 MiB
+  })
+
+<Streamup tags={tags} components={components} program={program}>
+  {markdown}
+</Streamup>
+```
+
+`actions` are how a program acts outside itself. It can call one only while it runs a `v-on` or `v-model` handler, that is, in response to the user. Code that runs by itself, in a cell or an effect, cannot. Each action takes one value, which arrives as data.
+
+Code that runs past `timeout` is stopped, and so is code that runs past `memory`. The program goes on: only that run fails. Errors go to `console.warn`.
+
+Streamup calls `program` once a document has a cell or a directive, and only then, so a document without them never loads QuickJS. The engine is about 800 kB of JavaScript with its WebAssembly inlined, so load `@opticlm/streamup/quickjs` lazily if bundle size matters:
+
+```tsx
+const program = () =>
+  import('@opticlm/streamup/quickjs').then((m) => m.createProgram())
+```
+
+WebAssembly needs `'wasm-unsafe-eval'` in a page's `script-src`, if it sets a Content Security Policy.
+
+### Your own program
+
+A program is anything that implements `Program`: `run(cells)`, `watch(expression, onValue)`, `handle(statements, event)` and `dispose()`. Values cross it only as data, so it can run code wherever you like.
+
 ## Props
 
 | Prop         | Type                      | Default     | Description                                                                                                                                                                                                   |
@@ -307,16 +413,18 @@ Every `[^label]` renders as a reference from the start, so no footnote syntax fl
 | `footnotes`  | `'section' \| 'inline'`   | `'section'` | Render footnotes as a trailing GFM section, or [inline](#footnotes) through `components['footnote-ref']`                                                                                                      |
 | `animated`   | `boolean`                 | `false`     | While streaming, fade in each arrival of text ([streaming effects](#streaming-effects))                                                                                                                       |
 | `caret`      | `'block' \| 'circle'`     | —           | While streaming, show a caret where text arrives ([streaming effects](#streaming-effects))                                                                                                                    |
+| `tags`       | `Tags`                    | —           | Tags the Markdown may use as raw HTML, with their attributes ([live components](#tags))                                                                                                                       |
+| `program`    | `() => Promise<Program>`  | —           | Makes the document's program, which runs its cells and binds its directives ([live components](#live-components))                                                                                             |
 
 ## Customizing the output
 
-`components` is the one way to change what Streamup renders. Map any tag Words emits to a React component, or one of Streamup's own elements: `code-block` for [fenced code](#code-blocks) and `footnote-ref` for [inline footnotes](#footnotes). Native tags also receive the element's hast `node`. As in Words' own React component, Markdown goes straight to HTML, so there are no remark or rehype plugins.
+`components` is the one way to change what Streamup renders. Map any tag Words emits, or one you declare in [`tags`](#tags), to a React component, or one of Streamup's own elements: `code-block` for [fenced code](#code-blocks) and `footnote-ref` for [inline footnotes](#footnotes). Native tags also receive the element's hast `node`. As in Words' own React component, Markdown goes straight to HTML, so there are no remark or rehype plugins.
 
 ## What's parsed by default
 
 CommonMark and GFM (tables, task lists, strikethrough, autolinks, footnotes), math, and correct emphasis/strikethrough/autolinks for CJK text.
 
-Raw HTML is not rendered: its tags are dropped and their text stays, so `H<sub>2</sub>O` reads `H2O` and `<kbd>Ctrl</kbd>` reads `Ctrl`. Links and images keep only `http`, `https` and relative URLs (links also `mailto`, `tel`, `xmpp`, `irc`, `ircs`).
+Raw HTML is not rendered, except the [tags](#tags) you declare: other tags are dropped and their text stays, so `H<sub>2</sub>O` reads `H2O` and `<kbd>Ctrl</kbd>` reads `Ctrl`. Links and images keep only `http`, `https` and relative URLs (links also `mailto`, `tel`, `xmpp`, `irc`, `ircs`).
 
 ## Responsive tables
 

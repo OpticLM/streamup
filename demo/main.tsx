@@ -8,9 +8,11 @@ import {
 } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Streamup } from '../src/index.js'
+import { createProgram } from '../src/quickjs/index.js'
 import type { CaretShape, PacingConfig } from '../src/types.js'
 import '../src/styles.css'
 import './demo.css'
+import { components, LIVE_MARKDOWN, tags } from './live.js'
 
 type DeliveryMode = 'steady' | 'burst'
 type CaretOption = 'off' | CaretShape
@@ -114,6 +116,7 @@ const PRESETS = [
   { id: 'balanced', label: '综合回答', markdown: DEFAULT_MARKDOWN },
   { id: 'long', label: '长文档压力', markdown: LONG_MARKDOWN },
   { id: 'code', label: '代码回答', markdown: CODE_MARKDOWN },
+  { id: 'live', label: '交互组件', markdown: LIVE_MARKDOWN },
 ] as const
 
 const DEFAULT_CONTROLS: Controls = {
@@ -693,6 +696,9 @@ function App() {
                     animated={controls.animated}
                     caret={caret}
                     math={controls.math}
+                    tags={tags}
+                    components={components}
+                    program={createProgram}
                   >
                     {receivedText}
                   </Streamup>

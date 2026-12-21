@@ -1,9 +1,16 @@
 import { createHtmlRenderer } from '@pierre/words/html'
-import type { ReactNode } from 'react'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { CodeBlock } from './code-block.js'
 import { FootnoteProvider, FootnoteRef } from './footnote/footnote-ref.js'
 import { FOOTNOTE_REF_TAG } from './footnote/inline-footnotes.js'
+import { Bound, LiveContext } from './live/bound.js'
+import {
+  allowedHtml,
+  BOUND_TAG,
+  holdUnfinishedTag,
+  type Tags,
+} from './live/directives.js'
+import type { Program } from './live/program.js'
 import {
   holdPendingFootnote,
   isFootnoteSection,
@@ -11,7 +18,7 @@ import {
   splitDocument,
 } from './parse/blocks.js'
 import { CODE_BLOCK_TAG } from './parse/code-blocks.js'
-import { renderBlock } from './parse/render-block.js'
+import { type RenderedBlock, renderBlock } from './parse/render-block.js'
 import type { Fading } from './parse/streaming.js'
 import { fadeIn, placeCaret, shown } from './parse/streaming.js'
 import type {
@@ -21,6 +28,8 @@ import type {
 } from './types.js'
 import type { PacingOptions } from './usePacedStream.js'
 import { usePacedStream } from './usePacedStream.js'
+
+const NO_TAGS: Tags = {}
 
 const DEFAULT_PACING = {
   tickMs: 33,
@@ -61,6 +70,8 @@ export function Streamup({
   footnotes = 'section',
   animated = false,
   caret,
+  tags = NO_TAGS,
+  program: createProgram,
 }: StreamupProps) {
   const markdown = children ?? ''
   const pacingOptions = useMemo(
@@ -71,35 +82,32 @@ export function Streamup({
   // More is coming until the stream ends and pacing has revealed all of it.
   const live = streaming || source !== markdown
 
-  // Words' HTML renderer keeps the completed HTML and exposes code metadata.
-  const [renderer] = useState(() =>
-    createHtmlRenderer({
+  const hasProgram = createProgram !== undefined
+  const options = useMemo(
+    () => ({
       cjk: true,
       controls: false,
       lineNumbers: false,
       math,
+      allowedHtml: allowedHtml(tags, hasProgram),
     }),
+    [math, tags, hasProgram],
   )
+  // Words' HTML renderer keeps the completed HTML and exposes code metadata.
+  const [renderer] = useState(() => createHtmlRenderer(options))
   useEffect(() => () => renderer.dispose(), [renderer])
-  const rendererMath = useRef(math)
+  const rendererOptions = useRef(options)
   const html = useMemo(() => {
-    if (rendererMath.current !== math) {
-      renderer.configure(
-        {
-          cjk: true,
-          controls: false,
-          lineNumbers: false,
-          math,
-        },
-        true,
-      )
-      rendererMath.current = math
+    if (rendererOptions.current !== options) {
+      renderer.configure(options, true)
+      rendererOptions.current = options
     }
-    const input =
-      live && footnotes === 'inline' ? holdPendingFootnote(source) : source
+    let input = source
+    if (live && footnotes === 'inline') input = holdPendingFootnote(input)
+    if (live) input = holdUnfinishedTag(input, tags)
     const { html } = renderer.render(input, live, live)
     return settleOpenFence(html, input, live)
-  }, [renderer, source, live, math, footnotes])
+  }, [renderer, options, source, live, footnotes, tags])
   const { blocks, footnotes: definitions } = useMemo(
     () => splitDocument(html, footnotes),
     [html, footnotes],
@@ -110,6 +118,7 @@ export function Streamup({
       [CODE_BLOCK_TAG]: CodeBlock,
       ...components,
       ...(footnotes === 'inline' && { [FOOTNOTE_REF_TAG]: FootnoteRef }),
+      [BOUND_TAG]: Bound,
     }),
     [components, footnotes],
   )
@@ -123,42 +132,47 @@ export function Streamup({
   while (caretAt >= 0 && isFootnoteSection(blocks[caretAt] ?? '')) caretAt--
 
   // A block's element depends on its HTML, on `renderComponents` (which also
-  // changes with `footnotes`), and on whether text fades. When either of the
-  // last two changes, the cache starts over: once the stream ends, every
-  // block renders again without its fade spans.
+  // changes with `footnotes`), on whether text fades, and on whether the
+  // document has a program. When any of the last three changes, the cache
+  // starts over: once the stream ends, every block renders again without its
+  // fade spans.
   const cacheRef = useRef({
     components: renderComponents,
     fade,
-    map: new Map<string, ReactNode>(),
+    hasProgram,
+    map: new Map<string, RenderedBlock>(),
     fading: new Map<string, Fading>(),
   })
   const rendered = useMemo(() => {
-    let onScreen: ReadonlyMap<string, ReactNode> | undefined
+    let onScreen: ReadonlyMap<string, RenderedBlock> | undefined
     if (
       cacheRef.current.components !== renderComponents ||
-      cacheRef.current.fade !== fade
+      cacheRef.current.fade !== fade ||
+      cacheRef.current.hasProgram !== hasProgram
     ) {
       // Text already on screen does not fade in again.
       if (fade) onScreen = cacheRef.current.map
       cacheRef.current = {
         components: renderComponents,
         fade,
+        hasProgram,
         map: new Map(),
         fading: new Map(),
       }
     }
     const { map: cache, fading } = cacheRef.current
-    const next = new Map<string, ReactNode>()
+    const next = new Map<string, RenderedBlock>()
     const nextFading = new Map<string, Fading>()
     // `place` names where the block is, which its fade state belongs to.
     const render = (place: string, block: string, withCaret = false) => {
       const id = withCaret ? `\0${block}` : block
-      let element = cache.get(id)
-      if (element === undefined) {
-        element = renderBlock(block, {
+      let rendered = cache.get(id)
+      if (rendered === undefined) {
+        rendered = renderBlock(block, {
           components: renderComponents,
           footnotes,
           incomplete: live,
+          program: hasProgram,
           decorate: (tree) => {
             if (fade)
               nextFading.set(
@@ -174,19 +188,22 @@ export function Streamup({
         const state = fading.get(place)
         if (state) nextFading.set(place, state)
       }
-      next.set(id, element)
-      return element
+      next.set(id, rendered)
+      return rendered
     }
+    const body = blocks.map((block, i) => render(`${i}`, block, i === caretAt))
     // Footnote contents share the cache, so an unchanged definition renders
     // to the very same element and the store sees no change.
     const result = {
-      blocks: blocks.map((block, i) => render(`${i}`, block, i === caretAt)),
+      blocks: body.map(({ element }) => element),
       footnotes: new Map(
         Array.from(definitions, ([footnote, content]) => [
           footnote,
-          render(`fn-${footnote}`, content),
+          render(`fn-${footnote}`, content).element,
         ]),
       ),
+      cells: body.flatMap(({ cells }) => cells),
+      bound: body.some(({ bound }) => bound),
     }
     cacheRef.current.map = next
     cacheRef.current.fading = nextFading
@@ -200,11 +217,32 @@ export function Streamup({
     shape,
     caretAt,
     live,
+    hasProgram,
   ])
 
-  const body = rendered.blocks.map((element, i) => (
+  const program = useProgram(
+    createProgram,
+    rendered.cells.length > 0 || rendered.bound,
+  )
+  const cells = rendered.cells
+  const cellsKey = cells.join('\0')
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `cellsKey` stands for `cells`, a new array every render
+  useEffect(() => program?.run(cells), [program, cellsKey])
+  const liveContext = useMemo(
+    () => ({ program, components: renderComponents }),
+    [program, renderComponents],
+  )
+
+  const blockElements = rendered.blocks.map((element, i) => (
     <Fragment key={i}>{element}</Fragment>
   ))
+  const body = hasProgram ? (
+    <LiveContext.Provider value={liveContext}>
+      {blockElements}
+    </LiveContext.Provider>
+  ) : (
+    blockElements
+  )
   if (footnotes === 'section') return <>{body}</>
   return (
     <FootnoteProvider
@@ -214,4 +252,39 @@ export function Streamup({
       {body}
     </FootnoteProvider>
   )
+}
+
+/**
+ * The document's program, made once the document has cells or directives,
+ * and disposed with it. `create` is read when the program is made.
+ */
+function useProgram(
+  create: (() => Promise<Program>) | undefined,
+  needed: boolean,
+): Program | undefined {
+  const [program, setProgram] = useState<Program>()
+  const createRef = useRef(create)
+  createRef.current = create
+  const wanted = needed && create !== undefined
+  useEffect(() => {
+    if (!wanted) return
+    let made: Program | undefined
+    let disposed = false
+    createRef
+      .current?.()
+      .then((program) => {
+        if (disposed) return program.dispose()
+        made = program
+        setProgram(program)
+      })
+      .catch((error: unknown) => {
+        console.error('streamup: the program could not start', error)
+      })
+    return () => {
+      disposed = true
+      made?.dispose()
+      setProgram(undefined)
+    }
+  }, [wanted])
+  return program
 }
