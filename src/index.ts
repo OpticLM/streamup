@@ -8,5 +8,6 @@ export type {
   PacingConfig,
   StreamupComponents,
   StreamupProps,
+  TagProps,
   Tags,
 } from './types.js'

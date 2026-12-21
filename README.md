@@ -328,7 +328,7 @@ const components = { text: Text, button: Button }
 
 ### Tags
 
-`tags` names the tags the Markdown may use, with the attributes each takes. Map each one to its component in `components`. A component gets its attributes as props, as strings: `<slider min="0">` passes `min="0"`. Its content is Markdown when a blank line follows the opening tag, as in GFM's `<details>`. Raw HTML you do not declare is dropped, as before.
+`tags` names the tags the Markdown may use, with the attributes each takes. Map each one to its component in `components`. A component gets its attributes as props (`TagProps`), as strings: `<slider min="0">` passes `min="0"`. A tag may share its name with an HTML element, such as `button`, and its component gets the same. Its content is Markdown when a blank line follows the opening tag, as in GFM's `<details>`. Raw HTML you do not declare is dropped, as before.
 
 Keep `tags` stable, since the parser is configured with it.
 

@@ -1,6 +1,6 @@
 import type { Element } from 'hast'
 import type * as React from 'react'
-import type { ComponentType } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import type { CodeBlockProps } from './code-block.js'
 import type { FootnoteMode, FootnoteRefProps } from './footnote/types.js'
 import type { Tags } from './live/directives.js'
@@ -10,12 +10,26 @@ import type { CaretShape } from './parse/streaming.js'
 export type { CaretShape, Tags }
 
 /**
+ * What the component of a tag in `tags` is given: its attributes, as the
+ * Markdown wrote them (strings) or as the program bound them (any data), and
+ * its content. With a program, it is also given a callback for each event it
+ * emits (`onClick` for `v-on:click`), and for `v-model`, `value` and
+ * `onValueChange`. A tag can share its name with an HTML element, as
+ * `button` does, and its component is given these all the same.
+ */
+export interface TagProps {
+  readonly [attribute: string]: unknown
+  readonly children?: ReactNode
+}
+
+/**
  * Map tag names to React components, passed to `Streamup` as `components`.
  *
- * Native HTML/SVG tag names get their usual JSX props plus the hast `node`.
- * Two more names stand for Streamup's own elements: `'code-block'`, which
- * every fenced code block renders through (default `CodeBlock`), and
- * `'footnote-ref'` in inline footnote mode.
+ * Native HTML/SVG tag names get their usual JSX props plus the hast `node`,
+ * or for a tag in `tags`, its `TagProps`. Two more names stand for
+ * Streamup's own elements: `'code-block'`, which every fenced code block
+ * renders through (default `CodeBlock`), and `'footnote-ref'` in inline
+ * footnote mode.
  */
 // An open tagName→component map must accept components with arbitrary prop
 // shapes, so the index signature uses `any` while the named keys stay typed.
@@ -25,6 +39,7 @@ type AnyComponent = ComponentType<any>
 export type StreamupComponents = {
   [TagName in keyof React.JSX.IntrinsicElements]?:
     | ComponentType<React.JSX.IntrinsicElements[TagName] & { node?: Element }>
+    | ComponentType<TagProps>
     | keyof React.JSX.IntrinsicElements
 } & {
   'code-block'?: ComponentType<CodeBlockProps>
