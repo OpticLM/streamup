@@ -55,9 +55,36 @@ describe('createProgram', () => {
     program.dispose()
   })
 
+  it("writes numbers and dates in the user's language, as a browser does", async () => {
+    const program = await createProgram({ locale: 'de-DE' })
+    program.run([
+      'const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })',
+    ])
+    expect(watching(program, '(1234.5).toLocaleString()')).toEqual(['1.234,5'])
+    expect(watching(program, 'usd.format(1234.5)')).toEqual(['$1,234.50'])
+    expect(
+      watching(
+        program,
+        'new Date(0).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })',
+      ),
+    ).toEqual(['Jan'])
+    program.dispose()
+  })
+
+  it('tells of a script and a handler that fail', async () => {
+    const onError = vi.fn()
+    const program = await createProgram({ onError })
+    program.run(['const n = nothing', 'const m = signal(1)'])
+    program.handle('m(nothing)', undefined)
+    expect(onError.mock.calls).toEqual([
+      ["a script failed: ReferenceError: 'nothing' is not defined"],
+      ["a handler failed: ReferenceError: 'nothing' is not defined"],
+    ])
+    program.dispose()
+  })
+
   it('stops code that runs too long, and goes on', async () => {
-    const program = await createProgram({ timeout: 50 })
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const program = await createProgram({ timeout: 50, onError: () => {} })
     program.run(['const n = signal(1)', 'while (true) {}'])
     const values = watching(program, 'n()')
     program.handle('n(2)', undefined)

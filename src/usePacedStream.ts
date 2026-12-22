@@ -19,6 +19,9 @@ import { useEffect, useRef, useState } from 'react'
  * 2 ticks) are realized with a credit accumulator. Emission advances by code point
  * so a surrogate pair (emoji) is never split.
  *
+ * A reveal does not stop inside what does not show, such as a tag: `past` says
+ * where one that has come to `end` goes on to.
+ *
  * When pacing is disabled (`enabled` false or `tickMs <= 0`) the hook returns
  * `received` synchronously with no timer — the same contract as the old
  * `throttleMs = 0` passthrough. On any enable/disable transition `displayed` snaps
@@ -74,7 +77,11 @@ function rateFor(buffer: number, o: PacingOptions): number {
   return o.normCps
 }
 
-export function usePacedStream(received: string, o: PacingOptions): string {
+export function usePacedStream(
+  received: string,
+  o: PacingOptions,
+  past: (received: string, end: number) => number,
+): string {
   const [displayed, setDisplayed] = useState(received)
 
   // Destructure once per render so the effect closes over value-compared
@@ -83,6 +90,8 @@ export function usePacedStream(received: string, o: PacingOptions): string {
   // `pacing` prop never restarts the timer.
   const { enabled, tickMs, low, high, slowCps, normCps, fastCps, scaleFast } = o
 
+  const pastRef = useRef(past)
+  pastRef.current = past
   const receivedRef = useRef(received)
   receivedRef.current = received
   // `receivedCpRef` is valid only for `receivedForCpRef.current`; recompute lazily
@@ -155,9 +164,10 @@ export function usePacedStream(received: string, o: PacingOptions): string {
       if (emit <= 0) return // no advancement -> no setState -> no re-render/parse
       creditRef.current -= emit
 
-      const nextLen = advanceCp(rec, displayedLenRef.current, emit)
+      const from = displayedLenRef.current
+      const nextLen = pastRef.current(rec, advanceCp(rec, from, emit))
       displayedLenRef.current = nextLen
-      displayedCpRef.current += emit
+      displayedCpRef.current += codePointLength(rec.slice(from, nextLen))
       setDisplayed(rec.slice(0, nextLen))
     }
 

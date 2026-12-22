@@ -26,10 +26,11 @@ export interface TagProps {
  * Map tag names to React components, passed to `Streamup` as `components`.
  *
  * Native HTML/SVG tag names get their usual JSX props plus the hast `node`,
- * or for a tag in `tags`, its `TagProps`. Two more names stand for
+ * or for a tag in `tags`, its `TagProps`. Three more names stand for
  * Streamup's own elements: `'code-block'`, which every fenced code block
- * renders through (default `CodeBlock`), and `'footnote-ref'` in inline
- * footnote mode.
+ * renders through (default `CodeBlock`); `'footnote-ref'` in inline footnote
+ * mode; and `'live-value'`, which shows the `value` of a
+ * `{{ expression }}` (default: as text).
  */
 // An open tagName→component map must accept components with arbitrary prop
 // shapes, so the index signature uses `any` while the named keys stay typed.
@@ -44,6 +45,7 @@ export type StreamupComponents = {
 } & {
   'code-block'?: ComponentType<CodeBlockProps>
   'footnote-ref'?: ComponentType<FootnoteRefProps>
+  'live-value'?: ComponentType<{ readonly value?: unknown }>
   [tagName: string]:
     | AnyComponent
     | keyof React.JSX.IntrinsicElements
@@ -100,15 +102,16 @@ export interface StreamupProps {
   /**
    * The tags the Markdown may use, as raw HTML, each with the attributes it
    * takes: its props, and with a `program`, the events it emits
-   * (`'v-on:click'`) and `'v-model'` if it has a value. Every tag also takes
-   * `hidden`. Map each to its component in `components`. Other raw HTML is
-   * dropped. Keep it stable.
+   * (`'v-on:click'`) and `'v-model'` if it has a value. Map each to its
+   * component in `components`; one with none is an element of HTML's or
+   * SVG's own. Other raw HTML is dropped. Keep it stable.
    */
   tags?: Tags
   /**
    * Makes the document's program, which runs its `js live` fences and binds
-   * its directives (`:prop`, `v-on:event`, `v-model`). Called once the
-   * document has either, and only then. Read when the program is made.
+   * its directives (`:prop`, `v-on:event`, `v-model`, `v-if`, `v-for`) and its
+   * `{{ expression }}`. Called once the document has any of them, and only
+   * then. Read when the program is made.
    */
   program?: CreateProgram
 }

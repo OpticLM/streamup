@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createProgram } from '../quickjs/index.js'
 import { Streamup } from '../streamup.js'
 import type { StreamupComponents, StreamupProps, Tags } from '../types.js'
@@ -85,13 +85,93 @@ describe('a document with a program', () => {
     expect(screen.getByRole('status').textContent).toBe('Hi Bo')
   })
 
-  it('shows an element only while it is not hidden', async () => {
+  it('shows an element only while its v-if holds', async () => {
     await live(
-      `${cell('const open = signal(false)')}<counter v-on:click="open(!open())">Toggle</counter>\n\n<out value="shown" :hidden="!open()"/>`,
+      `${cell('const open = signal(false)')}<counter @click="open(!open())">Toggle</counter>\n\n<out value="shown" v-if="open()"/>`,
     )
     expect(screen.queryByRole('status')).toBeNull()
     act(() => fireEvent.click(screen.getByRole('button')))
     expect(screen.getByRole('status').textContent).toBe('shown')
+  })
+})
+
+describe('what a model writes', () => {
+  it('shows {{ }} as its value, a signal called or not, and leaves code alone', async () => {
+    const { container } = await live(
+      `${cell('const a = signal(2)\nconst b = signal(3)')}\${{ a()*b()*a() }} or **{{ a }}**, not \`{{ a }}\``,
+    )
+    expect(container.textContent).toBe('$12 or 2, not {{ a }}')
+  })
+
+  it('leaves {{ }} as text in a document with no script', async () => {
+    const { container } = await live('Write {{ name }} there.')
+    expect(container.textContent).toBe('Write {{ name }} there.')
+  })
+
+  it('repeats an element for each item, which what is inside it can name', async () => {
+    const { container } = await live(
+      `${cell(
+        'const todos = signal([{ name: "a", done: signal(false) }, { name: "b", done: signal(true) }])\nconst add = () => todos([...todos(), { name: "c", done: signal(false) }])',
+      )}<row v-for="(todo, i) in todos">
+  <counter :value="todo.done" @click="todo.done(!todo.done())">{{ i }}{{ todo.name }}</counter>
+</row>
+
+<counter @click="add">Add</counter>`,
+    )
+    const texts = () =>
+      [...container.querySelectorAll('row button')].map((b) => b.textContent)
+    expect(texts()).toEqual(['0a false', '1b true'])
+    act(() => fireEvent.click(screen.getByText(/a false/)))
+    act(() => fireEvent.click(screen.getByText(/Add/)))
+    expect(texts()).toEqual(['0a true', '1b true', '2c false'])
+  })
+
+  it('takes tags indented, with no blank lines around their content', async () => {
+    const { container } = await live(
+      `<row>
+  Some **text**.
+
+  <row>
+    <out value="a"/>
+
+    <out value="b"/>
+  </row>
+</row>
+After`,
+    )
+    expect(container.innerHTML.replace(/\s*\n\s*/g, '')).toBe(
+      '<row><p>Some <strong>text</strong>.</p><row><output>a</output><output>b</output></row></row><p>After</p>',
+    )
+  })
+
+  it('reads attributes as HTML does, and drops what a tag does not take', async () => {
+    const { container } = await live(
+      `<out
+  onclick="evil()" class='x' value="a &lt; b &amp;&amp; &quot;c&quot; | d
+e"
+/>`,
+    )
+    expect(container.innerHTML).toBe(
+      '<output>a &lt; b &amp;&amp; "c" | d\ne</output>',
+    )
+  })
+
+  it('takes more tags and attributes than Words can list', async () => {
+    const many = Array.from({ length: 400 }, (_, i) => `attribute-${i}`)
+    const { container } = await live('<out value="a"/>', {
+      tags: { ...tags, big: many },
+    })
+    expect(container.textContent).toBe('a')
+  })
+
+  it('drops a value that would load something into an element of HTML', async () => {
+    const { container } = await live(
+      `${cell('const at = signal("a")')}<svg>\n<circle :fill="'url(//evil/' + at() + ')'" :r="4"/>\n\n<circle :r="5" fill="red"/>\n</svg>`,
+      { tags: { svg: [], circle: ['fill', 'r'] } },
+    )
+    expect(container.innerHTML.replace(/\s*\n\s*/g, '')).toBe(
+      '<svg><circle r="4"></circle><circle fill="red" r="5"></circle></svg>',
+    )
   })
 })
 
@@ -101,16 +181,36 @@ describe('a document without a program', () => {
       createElement(
         Streamup,
         { tags, components },
-        `${cell('const n = 1')}<out value="1" :hidden="true"/> <span>raw</span>`,
+        `${cell('const n = 1')}<out value="1" v-if="false"/> <span>raw</span> {{ n }}`,
       ),
     )
     expect(html).toBe(
-      '<pre><code class="language-js">const n = 1\n</code></pre><p><output>1</output> raw</p>',
+      '<pre><code class="language-js">const n = 1\n</code></pre><p><output>1</output> raw {{ n }}</p>',
     )
   })
 })
 
 describe('streaming', () => {
+  it('types what shows, and never a script or a tag', () => {
+    vi.useFakeTimers()
+    const pacing = { tickMs: 100, low: 0, high: 1000, normCps: 10 }
+    const element = (markdown: string) =>
+      createElement(
+        Streamup,
+        { tags, components, streaming: true, pacing },
+        markdown,
+      )
+    const { container, rerender } = render(element(''))
+    rerender(
+      element(
+        `\`\`\`js live\n${'x()\n'.repeat(50)}\`\`\`\n<out value="a"/>\n\nHi`,
+      ),
+    )
+    act(() => vi.advanceTimersByTime(300))
+    expect(container.querySelector('output')?.textContent).toBe('a')
+    vi.useRealTimers()
+  })
+
   it('holds back a tag until the stream has written it', () => {
     const element = (markdown: string) =>
       createElement(

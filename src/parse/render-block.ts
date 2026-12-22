@@ -6,7 +6,12 @@ import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import { visit } from 'unist-util-visit'
 import { inlineFootnotes } from '../footnote/inline-footnotes.js'
 import type { FootnoteMode } from '../footnote/types.js'
-import { live } from '../live/directives.js'
+import {
+  live,
+  readAttributes,
+  type Tags,
+  unwrapComponents,
+} from '../live/directives.js'
 import type { StreamupComponents } from '../types.js'
 import { cjkAutolinkBoundary } from './cjk-autolink-boundary.js'
 import { codeBlocks } from './code-blocks.js'
@@ -17,6 +22,8 @@ export interface RenderBlockOptions {
   footnotes: FootnoteMode
   /** The block is part of an active stream. */
   incomplete?: boolean
+  /** The raw HTML tags the document may use. */
+  tags?: Tags
   /** The document has a program: its `js live` fences are cells, and its directives bind. */
   program?: boolean
   /** A last step on the block's tree, such as the streaming effects. */
@@ -54,11 +61,16 @@ export function renderBlock(
     components,
     footnotes,
     incomplete = false,
+    tags,
     program = false,
     decorate,
   }: RenderBlockOptions,
 ): RenderedBlock {
   const tree = fromHtmlIsomorphic(html, { fragment: true })
+  if (tags) {
+    readAttributes(tree, tags, program)
+    unwrapComponents(tree, tags)
+  }
   if (incomplete) markIncompleteLinks(tree)
   safeUrls(tree)
   cjkAutolinkBoundary(tree)

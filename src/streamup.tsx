@@ -1,16 +1,24 @@
 import { createHtmlRenderer } from '@pierre/words/html'
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { CodeBlock } from './code-block.js'
 import { FootnoteProvider, FootnoteRef } from './footnote/footnote-ref.js'
 import { FOOTNOTE_REF_TAG } from './footnote/inline-footnotes.js'
-import { Bound, LiveContext } from './live/bound.js'
-import {
-  allowedHtml,
-  BOUND_TAG,
-  holdUnfinishedTag,
-  type Tags,
-} from './live/directives.js'
+import { Bound, Each, LiveContext } from './live/bound.js'
+import { allowedHtml, BOUND_TAG, EACH_TAG } from './live/directives.js'
 import type { Program } from './live/program.js'
+import {
+  hasCells,
+  holdUnfinished,
+  pastHidden,
+  toMarkdown,
+} from './live/source.js'
 import {
   holdPendingFootnote,
   isFootnoteSection,
@@ -28,8 +36,6 @@ import type {
 } from './types.js'
 import type { PacingOptions } from './usePacedStream.js'
 import { usePacedStream } from './usePacedStream.js'
-
-const NO_TAGS: Tags = {}
 
 const DEFAULT_PACING = {
   tickMs: 33,
@@ -70,7 +76,7 @@ export function Streamup({
   footnotes = 'section',
   animated = false,
   caret,
-  tags = NO_TAGS,
+  tags,
   program: createProgram,
 }: StreamupProps) {
   const markdown = children ?? ''
@@ -78,7 +84,11 @@ export function Streamup({
     () => resolvePacing(pacing, streaming),
     [pacing, streaming],
   )
-  const source = usePacedStream(markdown, pacingOptions)
+  const past = useCallback(
+    (text: string, end: number) => (tags ? pastHidden(text, end, tags) : end),
+    [tags],
+  )
+  const source = usePacedStream(markdown, pacingOptions, past)
   // More is coming until the stream ends and pacing has revealed all of it.
   const live = streaming || source !== markdown
 
@@ -89,9 +99,9 @@ export function Streamup({
       controls: false,
       lineNumbers: false,
       math,
-      allowedHtml: allowedHtml(tags, hasProgram),
+      allowedHtml: tags ? allowedHtml(tags) : {},
     }),
-    [math, tags, hasProgram],
+    [math, tags],
   )
   // Words' HTML renderer keeps the completed HTML and exposes code metadata.
   const [renderer] = useState(() => createHtmlRenderer(options))
@@ -104,10 +114,14 @@ export function Streamup({
     }
     let input = source
     if (live && footnotes === 'inline') input = holdPendingFootnote(input)
-    if (live) input = holdUnfinishedTag(input, tags)
+    if (tags) {
+      const interpolate = hasProgram && hasCells(input)
+      if (live) input = holdUnfinished(input, tags, interpolate)
+      input = toMarkdown(input, tags, interpolate)
+    }
     const { html } = renderer.render(input, live, live)
     return settleOpenFence(html, input, live)
-  }, [renderer, options, source, live, footnotes, tags])
+  }, [renderer, options, source, live, footnotes, tags, hasProgram])
   const { blocks, footnotes: definitions } = useMemo(
     () => splitDocument(html, footnotes),
     [html, footnotes],
@@ -119,6 +133,7 @@ export function Streamup({
       ...components,
       ...(footnotes === 'inline' && { [FOOTNOTE_REF_TAG]: FootnoteRef }),
       [BOUND_TAG]: Bound,
+      [EACH_TAG]: Each,
     }),
     [components, footnotes],
   )
@@ -132,13 +147,14 @@ export function Streamup({
   while (caretAt >= 0 && isFootnoteSection(blocks[caretAt] ?? '')) caretAt--
 
   // A block's element depends on its HTML, on `renderComponents` (which also
-  // changes with `footnotes`), on whether text fades, and on whether the
-  // document has a program. When any of the last three changes, the cache
-  // starts over: once the stream ends, every block renders again without its
-  // fade spans.
+  // changes with `footnotes`), on whether text fades, on `tags`, and on
+  // whether the document has a program. When any of the last four changes,
+  // the cache starts over: once the stream ends, every block renders again
+  // without its fade spans.
   const cacheRef = useRef({
     components: renderComponents,
     fade,
+    tags,
     hasProgram,
     map: new Map<string, RenderedBlock>(),
     fading: new Map<string, Fading>(),
@@ -148,6 +164,7 @@ export function Streamup({
     if (
       cacheRef.current.components !== renderComponents ||
       cacheRef.current.fade !== fade ||
+      cacheRef.current.tags !== tags ||
       cacheRef.current.hasProgram !== hasProgram
     ) {
       // Text already on screen does not fade in again.
@@ -155,6 +172,7 @@ export function Streamup({
       cacheRef.current = {
         components: renderComponents,
         fade,
+        tags,
         hasProgram,
         map: new Map(),
         fading: new Map(),
@@ -172,6 +190,7 @@ export function Streamup({
           components: renderComponents,
           footnotes,
           incomplete: live,
+          tags,
           program: hasProgram,
           decorate: (tree) => {
             if (fade)
@@ -217,6 +236,7 @@ export function Streamup({
     shape,
     caretAt,
     live,
+    tags,
     hasProgram,
   ])
 

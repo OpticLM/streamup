@@ -297,18 +297,17 @@ Every `[^label]` renders as a reference from the start, so no footnote syntax fl
 
 ## Live components
 
-Markdown can carry an interface: components written as tags, and a few lines of JavaScript that give them state. Streamup parses neither itself. Words keeps the tags you declare, as raw HTML with Markdown inside, and streams them like any other block. Streamup renders each through `components`. A _program_ runs the code and holds the state.
+Markdown can carry an interface: components written as tags, Vue's template syntax to make them live, and a few lines of JavaScript that give them state. Words parses the tags as raw HTML with Markdown inside, and streams them like any other block. Streamup renders each through `components`. A _program_ runs the code and holds the state.
 
 ````markdown
 ```js live
 const cookies = signal(10)
 ```
 
-## Bake sale
-
-**<text :value="cookies() * 2"/>** dollars raised.
-
-<button v-on:click="cookies(cookies() + 1)">Sell a cookie</button>
+<card title="Bake sale">
+  **${{ cookies() * 2 }}** raised.
+  <button @click="cookies(cookies() + 1)">Sell a cookie</button>
+</card>
 ````
 
 ```tsx
@@ -316,10 +315,10 @@ import { Streamup, type Tags } from '@opticlm/streamup'
 import { createProgram } from '@opticlm/streamup/quickjs'
 
 const tags: Tags = {
-  text: ['value'],
+  card: ['title'],
   button: ['variant', 'v-on:click'],
 }
-const components = { text: Text, button: Button }
+const components = { card: Card, button: Button }
 
 <Streamup streaming tags={tags} components={components} program={createProgram}>
   {markdown}
@@ -328,30 +327,43 @@ const components = { text: Text, button: Button }
 
 ### Tags
 
-`tags` names the tags the Markdown may use, with the attributes each takes. Map each one to its component in `components`. A component gets its attributes as props (`TagProps`), as strings: `<slider min="0">` passes `min="0"`. A tag may share its name with an HTML element, such as `button`, and its component gets the same. Its content is Markdown when a blank line follows the opening tag, as in GFM's `<details>`. Raw HTML you do not declare is dropped, as before.
+`tags` names the tags the Markdown may use, with the attributes each takes. Map each one to its component in `components`. A component gets its attributes as props (`TagProps`), as strings: `<slider min="0">` passes `min="0"`. A tag may share its name with an HTML element, such as `button`, and its component gets the same. A tag with no component is the element itself, which is how a document may draw with `svg` or fill a `table`. Raw HTML you do not declare is dropped, as before.
+
+Models write tags the way they write HTML, which CommonMark does not always read as they mean. So before Words reads the document, Streamup lays out the tags you declare:
+
+- A line of nothing but tags stands apart, so what is inside a tag is Markdown with or without blank lines around it.
+- What is inside a tag loses the indentation it has for being inside, which Markdown would read as a code block.
+- A tag may span lines, and hold `|` in a table cell. `svg` and `table` hold HTML, not Markdown.
+- A paragraph of nothing but tags is only its tags, as in MDX: a row holds its buttons, not a paragraph of them.
+
+Code blocks and code spans are left as they are. A tag the stream is still writing is held back.
 
 Keep `tags` stable, since the parser is configured with it.
 
-### Directives
+### Template syntax
 
-With a `program`, an element can bind its props to the program's state, in Vue's syntax:
+With a `program`, the document binds to the program's state as a Vue template does:
 
-| Directive                 | Means                                                                            |
-| ------------------------- | -------------------------------------------------------------------------------- |
-| `:name="expression"`      | Prop `name` is the expression's value, and follows it as it changes.             |
-| `v-model="signal"`        | Prop `value` is the signal's value, and `onValueChange(value)` sets the signal.  |
-| `v-on:event="statements"` | `onEvent` runs the statements, with `$event` set to what the component reported. |
-| `:hidden="expression"`    | The element is not rendered while the expression is truthy. Every tag takes it.  |
+| Syntax                          | Means                                                                                                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{{ expression }}`              | In text, the expression's value.                                                                                                                                |
+| `:name="expression"`            | Prop `name` is the expression's value, and follows it as it changes.                                                                                            |
+| `v-model="signal"`              | Prop `value` is the signal's value, and `onValueChange(value)` sets the signal.                                                                                 |
+| `@event="statements"`           | `onEvent` runs the statements, with `$event` set to what the component reported. Or it calls the function given, by name or in place. `v-on:event` is the same. |
+| `v-if="expression"`             | The element is rendered while the expression is truthy.                                                                                                         |
+| `v-for="(item, index) in list"` | The element is rendered for each item, which every expression inside it can name. `list` is an array, an object's values, or a number to count to.              |
 
-Any declared attribute can be bound with `:`. Events and `v-model` are what a component does, so list them among its attributes (`'v-on:click'`, `'v-model'`). Attribute names are lowercase, so name events with one word: `v-on:click` calls `onClick`.
+Where a value is wanted, a signal stands for its own: `{{ total }}` is `{{ total() }}`.
 
-Expressions live only in attributes, never in Markdown text, where `*`, `$` and `<` mean something else. To show a value in text, bind a component to it, like `<text :value>` above.
+Any declared attribute can be bound with `:`. Events and `v-model` are what a component does, so list them among its attributes (`'v-on:click'`, `'v-model'`). Attribute names are lowercase, so name events with one word: `@click` calls `onClick`.
 
-What crosses into the program is data: a component's callback reports a string, a number, an array or a plain object as `$event`, and an event object as `undefined`. What comes back is the JSON of each value.
+`{{ }}` means something only in a document with a cell. Elsewhere it is text, as in an answer about Vue or GitHub Actions. To show values your own way, such as in the user's number format, give `components` a `'live-value'`.
+
+What crosses into the program is data: a component's callback reports a string, a number, an array or a plain object as `$event`, and an event object as `undefined`. What comes back is the JSON of each value. An element of HTML's own never gets a computed value with a `url(…)` in it, since loading one would carry data out.
 
 ### Cells
 
-A ` ```js live ` fence is a _cell_ of the program. It does not show. Cells run once each, in document order, in one shared scope, as each fence closes. A later cell sees what an earlier one declared. An element appears once the program has its values. An expression that reads a name no cell has declared yet reads `undefined`, and updates once that cell runs. So write each cell before the elements that use it, and controls work while the rest of the answer streams in.
+A ` ```js live ` fence is a _cell_ of the program. It does not show. Cells run once each, in document order, in one shared scope, as each fence closes. A later cell sees what an earlier one declared. An element appears once the program has its values. An expression that reads a name no cell has declared yet reads `undefined`, and updates once that cell runs. So write each cell before the elements that use it, and controls work while the rest of the answer streams in. [Pacing](#adaptive-typewriter-pacing) spends no time on a cell, or on a tag: it types only what shows.
 
 State lives in the program, not in the components, so a control keeps its value while the text around it streams and re-renders. If a cell that already ran changes, the program starts over.
 
@@ -361,6 +373,8 @@ State lives in the program, not in the components, so a control keeps its value 
 
 - `signal(initial)` makes a signal. Call it to read: `count()`. Call it with a value to write: `count(count() + 1)`.
 - `computed(() => …)` derives a value from signals, and recomputes only when they change.
+
+`toLocaleString`, `Intl.NumberFormat` and `Intl.DateTimeFormat`, which QuickJS leaves out, are written by the page's `Intl`.
 
 Each bound expression is an effect, so a change updates exactly the props that read it. There is no virtual DOM in the program and no component tree to reconcile: the document's structure is the Markdown, and only bound values change.
 
@@ -375,6 +389,8 @@ const program = () =>
   createProgram({
     // Globals the code may call, only while it handles the user's event.
     actions: { send: (text) => sendMessage(String(text)) },
+    locale: 'de-DE', // of numbers and dates; default the page's
+    onError: (message) => report(message), // a cell or a handler failed; default `console.warn`
     timeout: 200, // ms one run of its code may take; default 200
     memory: 32 * 1024 * 1024, // bytes; default 32 MiB
   })
@@ -384,11 +400,11 @@ const program = () =>
 </Streamup>
 ```
 
-`actions` are how a program acts outside itself. It can call one only while it runs a `v-on` or `v-model` handler, that is, in response to the user. Code that runs by itself, in a cell or an effect, cannot. Each action takes one value, which arrives as data.
+`actions` are how a program acts outside itself. It can call one only while it runs an event's or `v-model`'s handler, that is, in response to the user. Code that runs by itself, in a cell, cannot. Each action takes one value, which arrives as data.
 
-Code that runs past `timeout` is stopped, and so is code that runs past `memory`. The program goes on: only that run fails. Errors go to `console.warn`.
+Code that runs past `timeout` is stopped, and so is code that runs past `memory`. The program goes on: only that run fails. A model's code does fail now and then, and its interface may then be dead, so tell the user of it with `onError`.
 
-Streamup calls `program` once a document has a cell or a directive, and only then, so a document without them never loads QuickJS. The engine is about 800 kB of JavaScript with its WebAssembly inlined, so load `@opticlm/streamup/quickjs` lazily if bundle size matters:
+Streamup calls `program` once a document has a cell or binds something, and only then, so a document without them never loads QuickJS. The engine is about 800 kB of JavaScript with its WebAssembly inlined, so load `@opticlm/streamup/quickjs` lazily if bundle size matters:
 
 ```tsx
 const program = () =>
@@ -414,7 +430,7 @@ A program is anything that implements `Program`: `run(cells)`, `watch(expression
 | `animated`   | `boolean`                 | `false`     | While streaming, fade in each arrival of text ([streaming effects](#streaming-effects))                                                                                                                       |
 | `caret`      | `'block' \| 'circle'`     | —           | While streaming, show a caret where text arrives ([streaming effects](#streaming-effects))                                                                                                                    |
 | `tags`       | `Tags`                    | —           | Tags the Markdown may use as raw HTML, with their attributes ([live components](#tags))                                                                                                                       |
-| `program`    | `() => Promise<Program>`  | —           | Makes the document's program, which runs its cells and binds its directives ([live components](#live-components))                                                                                             |
+| `program`    | `() => Promise<Program>`  | —           | Makes the document's program, which runs its cells and binds its template syntax ([live components](#live-components))                                                                                        |
 
 ## Customizing the output
 

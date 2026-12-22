@@ -18,6 +18,10 @@ export interface QuickJSProgramOptions {
    * own. Each takes one value, which arrives as data.
    */
   actions?: Readonly<Record<string, (value: unknown) => void>>
+  /** The language numbers and dates are written in, unless the code names one. Default: the page's. */
+  locale?: string
+  /** Told of each cell and handler that fails, by its message. Default: a `console.warn`. */
+  onError?: (message: string) => void
   /** How long one run of the program's code may take, in ms. Default 200. */
   timeout?: number
   /** The program's memory limit, in bytes. Default 32 MiB. */
@@ -32,9 +36,10 @@ const modules: Readonly<Record<string, string>> = {
 
 /**
  * What a program has beyond the language: `signal` and `computed`, and the
- * actions, all as globals. `__streamup` is the host's way in: it watches an
- * expression with an effect, which reports its value as JSON, and so only
- * data leaves the program.
+ * actions, all as globals; and numbers and dates in the user's language,
+ * which QuickJS leaves out and the host's `Intl` writes. `__streamup` is the
+ * host's way in: it watches an expression with an effect, which reports its
+ * value as JSON, and so only data leaves the program.
  */
 const prelude = (actions: readonly string[]) => `
 import { computed, effect, signal } from 'alien-signals/index.mjs'
@@ -50,7 +55,32 @@ globalThis.signal = signal
 globalThis.computed = computed
 for (const name of ${JSON.stringify(actions)})
   globalThis[name] = (value) => host.act(name, JSON.stringify(value))
+for (const type of [Number, Date])
+  for (const method of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'])
+    if (method in type.prototype)
+      type.prototype[method] = function (...options) {
+        return host.locale(type.name, method, Number(this), JSON.stringify(options))
+      }
+const formatter = (write) => class {
+  constructor(...options) { this.format = (value) => write(value, options) }
+}
+globalThis.Intl = {
+  NumberFormat: formatter((value, options) => Number(value).toLocaleString(...options)),
+  DateTimeFormat: formatter((value, options) =>
+    (value === undefined ? new Date() : new Date(value)).toLocaleDateString(...options)),
+}
 `
+
+/** A number or a date as the host's `Intl` writes it, by the method's own name. */
+const inLocale = (
+  type: string,
+  method: 'toLocaleString' | 'toLocaleDateString' | 'toLocaleTimeString',
+  value: number,
+  [locale, options]: [string | string[] | undefined, object | undefined],
+): string =>
+  type === 'Number'
+    ? value.toLocaleString(locale, options)
+    : new Date(value)[method](locale, options)
 
 let quickjs: Promise<QuickJSWASMModule> | undefined
 
@@ -73,6 +103,8 @@ interface Watcher {
  */
 export async function createProgram({
   actions = {},
+  locale,
+  onError = (message) => console.warn(`streamup: ${message}`),
   timeout = 200,
   memory = 32 * 1024 * 1024,
 }: QuickJSProgramOptions = {}): Promise<Program> {
@@ -92,7 +124,8 @@ export async function createProgram({
   let disposed = false
 
   const report = (vm: QuickJSContext, error: QuickJSHandle, what: string) => {
-    console.warn(`streamup: ${what} failed`, vm.dump(error))
+    const { name, message } = Object(vm.dump(error)) as Partial<Error>
+    onError(`${what} failed: ${name ?? 'Error'}: ${message ?? 'unknown'}`)
     error.dispose()
   }
 
@@ -141,6 +174,17 @@ export async function createProgram({
         watcher.failed = !vm.dump(ok)
         reportValue(watcher, watcher.failed ? undefined : vm.dump(json))
       }),
+      locale: vm.newFunction('locale', (type, method, value, options) => {
+        const [language, style] = JSON.parse(vm.getString(options))
+        return vm.newString(
+          inLocale(
+            vm.getString(type),
+            vm.getString(method) as 'toLocaleString',
+            vm.getNumber(value),
+            [language ?? locale, style ?? undefined],
+          ),
+        )
+      }),
       act: vm.newFunction('act', (name, json) => {
         if (!acting)
           throw new Error('An action runs only in response to the user.')
@@ -178,7 +222,7 @@ export async function createProgram({
         ran = []
         for (const watcher of watchers.values()) watcher.failed = true
       }
-      for (const cell of cells.slice(ran.length)) evaluate(cell, 'a cell')
+      for (const cell of cells.slice(ran.length)) evaluate(cell, 'a script')
       ran = cells
       for (const [id, watcher] of watchers) {
         if (!watcher.failed) continue

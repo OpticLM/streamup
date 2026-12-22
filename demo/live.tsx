@@ -5,7 +5,6 @@ import type { StreamupComponents, Tags } from '../src/index.js'
 export const tags: Tags = {
   card: ['title'],
   slider: ['label', 'min', 'max', 'step', 'v-model'],
-  text: ['value'],
   button: ['v-on:click'],
 }
 
@@ -45,7 +44,6 @@ export const components: StreamupComponents = {
       />
     </label>
   ),
-  text: ({ value }: { value?: unknown }) => <span>{String(value ?? '')}</span>,
   button: ({
     onClick,
     children,
@@ -74,15 +72,13 @@ const monthly = computed(() => {
 \`\`\`
 
 <card title="参数">
-
-<slider label="贷款金额" min="50000" max="1000000" step="10000" v-model="principal"/>
-<slider label="年限" min="5" max="30" step="1" v-model="years"/>
-<slider label="年利率 %" min="1" max="8" step="0.1" v-model="rate"/>
-
+  <slider label="贷款金额" min="50000" max="1000000" step="10000" v-model="principal"/>
+  <slider label="年限" min="5" max="30" step="1" v-model="years"/>
+  <slider label="年利率 %" min="1" max="8" step="0.1" v-model="rate"/>
 </card>
 
-每月还款 **<text :value="monthly().toFixed(0)"/>** 元，总利息 <text :value="(monthly() * years() * 12 - principal()).toFixed(0)"/> 元。
+每月还款 **{{ monthly().toFixed(0) }}** 元，总利息 {{ (monthly() * years() * 12 - principal()).toFixed(0) }} 元。
 
-<button v-on:click="rate(3.5)">试试 3.5%</button>
+<button v-for="r in [3, 3.5, 4]" @click="rate(r)">{{ r }}%</button>
 
 脚本只在它的围栏闭合后运行一次；之后流进来的文字不会重置已经调好的滑块。`
