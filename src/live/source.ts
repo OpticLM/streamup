@@ -222,6 +222,22 @@ export function holdUnfinished(
 }
 
 /**
+ * The attributes of each tag named `name` in `markdown`, in order, as they are
+ * written: for a host that must know what a document shows before it is
+ * rendered. A tag in a code block or a code span is text, and is none.
+ */
+export const tagsIn = (
+  markdown: string,
+  name: string,
+): Record<string, string | true>[] =>
+  Array.from(markdown.matchAll(TOKEN), ({ groups }) => groups).flatMap(
+    (groups) =>
+      groups?.name?.toLowerCase() === name && !groups.close
+        ? [Object.fromEntries(attributesOf(groups.attributes ?? ''))]
+        : [],
+  )
+
+/**
  * Where a reveal that has come to `end` goes on to: past the cell, the tag or
  * the interpolation it is in the middle of, none of which shows while it is
  * written, so that no time is spent typing what nobody sees.

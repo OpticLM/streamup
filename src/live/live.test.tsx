@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createProgram } from '../quickjs/index.js'
 import { Streamup } from '../streamup.js'
 import type { StreamupComponents, StreamupProps, Tags } from '../types.js'
+import { tagsIn } from './source.js'
 
 afterEach(cleanup)
 
@@ -48,16 +49,20 @@ const components: StreamupComponents = {
 
 const cell = (code: string) => `\`\`\`js live\n${code}\n\`\`\`\n\n`
 
-/** Render `markdown` with a QuickJS program, and let the program start. */
+/** Render `markdown` with a QuickJS program, once the program has started if it needs one. */
 async function live(markdown: string, props: StreamupProps = {}) {
+  let starting: Promise<unknown> | undefined
+  const program = () => {
+    const started = createProgram()
+    starting = started
+    return started
+  }
   const view = render(
-    createElement(
-      Streamup,
-      { tags, components, program: createProgram, ...props },
-      markdown,
-    ),
+    createElement(Streamup, { tags, components, program, ...props }, markdown),
   )
-  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  await act(async () => {
+    await starting
+  })
   return view
 }
 
@@ -172,6 +177,17 @@ e"
     expect(container.innerHTML.replace(/\s*\n\s*/g, '')).toBe(
       '<svg><circle r="4"></circle><circle fill="red" r="5"></circle></svg>',
     )
+  })
+})
+
+describe('tagsIn', () => {
+  it('finds the tags of a name a document renders, not those its code shows', () => {
+    expect(
+      tagsIn(
+        'See <out value="a" :big="b"/>.\n\n```html\n<out value="no"/>\n```\n`<out value="no"/>` <Out\n  value=\'c\'>x</Out>',
+        'out',
+      ),
+    ).toEqual([{ value: 'a', ':big': 'b' }, { value: 'c' }])
   })
 })
 

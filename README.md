@@ -340,6 +340,14 @@ Code blocks and code spans are left as they are. A tag the stream is still writi
 
 Keep `tags` stable, since the parser is configured with it.
 
+A host may need to know what a document shows before it is rendered, such as to leave out what the document already shows. `tagsIn(markdown, name)` lists the tags of a name, each by its attributes as they are written, and passes over those in code:
+
+```ts
+import { tagsIn } from '@opticlm/streamup'
+
+tagsIn('See <view of="a.ts"/>, not `<view of="b.ts"/>`.', 'view') // [{ of: 'a.ts' }]
+```
+
 ### Template syntax
 
 With a `program`, the document binds to the program's state as a Vue template does:
