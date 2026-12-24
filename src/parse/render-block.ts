@@ -68,7 +68,7 @@ export function renderBlock(
 ): RenderedBlock {
   const tree = fromHtmlIsomorphic(html, { fragment: true })
   if (tags) {
-    readAttributes(tree, tags, program)
+    readAttributes(tree, tags, program, components)
     unwrapComponents(tree, tags)
   }
   if (incomplete) markIncompleteLinks(tree)

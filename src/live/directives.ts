@@ -2,6 +2,8 @@ import type { Element, ElementContent, Root } from 'hast'
 import { fromHtmlIsomorphic } from 'hast-util-from-html-isomorphic'
 import { visit } from 'unist-util-visit'
 import { CODE_BLOCK_TAG } from '../parse/code-blocks.js'
+import { loads } from '../parse/safe-urls.js'
+import type { StreamupComponents } from '../types.js'
 import { ATTRIBUTES_NAME, attributesOf, isLive, VALUE_TAG } from './source.js'
 
 /** What an element with directives renders as: `Bound`. */
@@ -37,16 +39,23 @@ function decoded(text: string): string {
 
 /**
  * Give each element of `tags` the attributes it was written with, of those it
- * takes. With a program, any prop may also be bound (`:name`), and any tag be
- * shown on a condition (`v-if`) or once for each item of a list (`v-for`);
- * without one, a document has no directives.
+ * takes. One with no component is HTML's or SVG's own, and takes none that
+ * loads a URL (`fill="url(//evil)"`). With a program, any prop may also be
+ * bound (`:name`), and any tag be shown on a condition (`v-if`) or once for
+ * each item of a list (`v-for`); without one, a document has no directives.
  */
-export function readAttributes(tree: Root, tags: Tags, live: boolean): void {
+export function readAttributes(
+  tree: Root,
+  tags: Tags,
+  live: boolean,
+  components: StreamupComponents,
+): void {
   visit(tree, 'element', (node) => {
     const written = node.properties[ATTRIBUTES_NAME]
     const takes = tags[node.tagName]?.map((name) => name.toLowerCase())
     if (written === undefined || !takes) return
     delete node.properties[ATTRIBUTES_NAME]
+    const native = !Object.hasOwn(components, node.tagName)
     for (const [attribute, value] of attributesOf(String(written))) {
       const name = attribute.toLowerCase().replace(/^@/, 'v-on:')
       const taken = isDirective(name)
@@ -55,7 +64,10 @@ export function readAttributes(tree: Root, tags: Tags, live: boolean): void {
             name === 'v-for' ||
             takes.includes(name.replace(/^:/, '')))
         : takes.includes(name)
-      if (taken) node.properties[name] = value === true ? value : decoded(value)
+      if (!taken) continue
+      const read = value === true ? value : decoded(value)
+      if (native && !isDirective(name) && loads(read)) continue
+      node.properties[name] = read
     }
   })
 }
