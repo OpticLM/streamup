@@ -17,3 +17,11 @@ export function safeUrls(tree: Root): void {
     }
   })
 }
+
+/**
+ * Whether CSS in `value` could load a URL, which would carry data out. A URL
+ * of the document's own (`url(#gradient)`) loads nothing; an escape before a
+ * parenthesis may spell `url` another way (`u\72l(`).
+ */
+export const loads = (value: unknown): boolean =>
+  typeof value === 'string' && /url\s*\((?!\s*["']?#)|\\[^(]*\(/i.test(value)

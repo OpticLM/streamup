@@ -1,5 +1,6 @@
 import type { ElementType, ReactNode } from 'react'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { loads } from '../parse/safe-urls.js'
 import type { StreamupComponents } from '../types.js'
 import type { Program } from './program.js'
 import { VALUE_TAG } from './source.js'
@@ -113,13 +114,6 @@ const Value = ({ value }: { value?: unknown }): ReactNode =>
       ? null
       : String(value)
 
-/**
- * An element of HTML's own takes a program's values as they are, and CSS in
- * one could load a URL, which would carry data out: such a value is dropped.
- */
-const loads = (value: unknown): boolean =>
-  typeof value === 'string' && /url\s*\(/i.test(value)
-
 /** An element with directives. It shows once its program has the values of its bound props. */
 export function Bound({
   tag,
@@ -155,7 +149,8 @@ export function Bound({
   if (values === undefined) return null
   const { 'v-if': shown = !('v-if' in attributes), ...bound } = values
   if (!shown) return null
-  // A tag no component takes is HTML's or SVG's own.
+  // A tag no component takes is HTML's or SVG's own, which takes the program's
+  // values as they are.
   const Component = (components[tag] ??
     (tag === VALUE_TAG ? Value : tag)) as ElementType
   if (typeof Component === 'string')
