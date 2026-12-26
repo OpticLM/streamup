@@ -236,6 +236,31 @@ describe('a document without a program', () => {
   })
 })
 
+describe('a tag Markdown draws with too', () => {
+  const drawn: Tags = { input: ['label'], svg: ['viewBox'] }
+  const own: StreamupComponents = {
+    input: ({ label }: { label?: string }) => <output>{label}</output>,
+    svg: () => <figure />,
+  }
+  const html = (markdown: string, props: StreamupProps = {}) =>
+    renderToStaticMarkup(createElement(Streamup, props, markdown))
+
+  it("is the component's where the document wrote it, and an element where Markdown drew it", () => {
+    const markdown = '- [x] done\n\nSo $x^2$'
+    const props = { tags: drawn, components: own }
+    expect(html(markdown, props)).toBe(html(markdown))
+    expect(
+      html('<input label="Name"/>\n\n<svg viewBox="0 0 1 1"></svg>', props),
+    ).toBe('<output>Name</output><figure></figure>')
+  })
+
+  it('takes a component of its own in a document with no such tag', () => {
+    expect(html('So $x$', { components: own })).toBe(
+      '<p>So <figure></figure></p>',
+    )
+  })
+})
+
 describe('streaming', () => {
   it('types what shows, and never a script or a tag', () => {
     vi.useFakeTimers()

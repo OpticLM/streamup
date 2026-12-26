@@ -131,7 +131,7 @@ describe('Streamup streaming', () => {
   })
 
   it('heals trailing unclosed block math', () => {
-    const md = 'intro\n\n$$\nE=mc^2'
+    const md = 'intro\n\n$$\nE=mc^2\n'
     const html = renderToStaticMarkup(
       createElement(Streamup, { streaming: true }, md),
     )
@@ -150,7 +150,6 @@ describe('Streamup streaming', () => {
 
   it('progressively renders a chunked stream', () => {
     const chunks = [
-      '#',
       '# T',
       '# Ti',
       '# Title',
@@ -447,28 +446,36 @@ describe('Streamup adaptive pacing', () => {
     }
   })
 
-  it('flushes the full document when streaming ends with default pacing', () => {
+  it('reveals what is left soon after the stream ends, not at once', () => {
     vi.useFakeTimers()
     try {
+      const text = 'B'.repeat(1000)
       const { container, rerender } = render(
-        createElement(Streamup, { streaming: true }, 'A'),
+        createElement(Streamup, { streaming: true }, ''),
       )
-      rerender(
-        createElement(Streamup, { streaming: true }, `A${'B'.repeat(20)}`),
-      )
-      // default pacing: tickMs 33, normCps 30 -> 0.99 cp/tick -> first tick emits 0
-      act(() => {
-        vi.advanceTimersByTime(33)
-      })
-      expect(container.textContent).toBe('A')
-      // stream ends -> streaming false -> default pacing disables -> flush
-      rerender(
-        createElement(Streamup, { streaming: false }, `A${'B'.repeat(20)}`),
-      )
-      expect(container.textContent).toBe(`A${'B'.repeat(20)}`)
+      rerender(createElement(Streamup, { streaming: false }, text))
+      const shown = () => container.textContent?.length ?? 0
+      const step = () => {
+        const before = shown()
+        act(() => {
+          vi.advanceTimersByTime(33)
+        })
+        return shown() - before
+      }
+      expect(shown()).toBe(0)
+      const steps = Array.from({ length: 13 }, step)
+      expect(Math.max(...steps)).toBeLessThan(100)
+      expect(container.textContent).toBe(text)
+      expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('shows a document that never streamed as it is', () => {
+    const { container, rerender } = render(createElement(Streamup, null, 'A'))
+    rerender(createElement(Streamup, null, 'Another'))
+    expect(container.textContent).toBe('Another')
   })
 
   it('reveals emoji whole, never splitting a surrogate pair', () => {

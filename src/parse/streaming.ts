@@ -15,7 +15,14 @@ export interface Fading {
 type Parent = Root | Element
 
 /** Drawings, whose text is never cut into spans. */
-const STILL = new Set(['svg'])
+const STILL = new Set(['svg', 'words-svg'])
+
+/** A formula, which arrives as one piece and fades as one. */
+const isFormula = (node: Element): boolean =>
+  STILL.has(node.tagName) && node.properties.dataMarkdown !== undefined
+
+/** What a formula counts as in a block's fading text: one character. */
+const FORMULA = '\uFFFC'
 
 /** Text that can fade: anything but whitespace, which shows nothing. */
 const fades = (node: RootContent): node is Text =>
@@ -34,8 +41,9 @@ function textOf(parent: Parent): string {
   let text = ''
   for (const child of parent.children) {
     if (fades(child)) text += child.value
-    else if (child.type === 'element' && !STILL.has(child.tagName))
-      text += textOf(child)
+    else if (child.type !== 'element') continue
+    else if (isFormula(child)) text += FORMULA
+    else if (!STILL.has(child.tagName)) text += textOf(child)
   }
   return text
 }
@@ -47,7 +55,10 @@ const token = (value: string): Element => ({
   children: [{ type: 'text', value }],
 })
 
-/** Wrap each arrival's text in its own `<span data-markdown="token">`. */
+/**
+ * Wrap each arrival's text in its own `<span data-markdown="token">`, and mark
+ * each formula that arrived.
+ */
 function wrap(
   parent: Parent,
   starts: readonly number[],
@@ -57,7 +68,10 @@ function wrap(
   const children: RootContent[] = []
   for (const child of parent.children) {
     if (!fades(child)) {
-      if (child.type === 'element' && !STILL.has(child.tagName))
+      if (child.type === 'element' && isFormula(child)) {
+        if (at.offset >= first) child.properties.dataAnimated = 'true'
+        at.offset += FORMULA.length
+      } else if (child.type === 'element' && !STILL.has(child.tagName))
         wrap(child, starts, at)
       children.push(child)
       continue

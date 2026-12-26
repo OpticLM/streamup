@@ -1,11 +1,13 @@
 /*
- * Streaming effects of @opticlm/streamup, the same as Words' own:
- * `animated` fades in each arrival of text, and `caret` marks where text
- * arrives. Both exist only while streaming. Set `--streamup-fade-duration`
- * to change the fade (default 180ms).
+ * The styles of @opticlm/streamup, the same as Words' own.
+ *
+ * Streaming effects: `animated` fades in each arrival of text, and `caret`
+ * marks where text arrives. Both exist only while streaming. Set
+ * `--streamup-fade-duration` to change the fade (default 180ms).
  */
 
-[data-markdown="token"] {
+[data-markdown="token"],
+[data-markdown][data-animated] {
   animation: streamup-fade-in var(--streamup-fade-duration, 180ms) ease-out
     backwards;
 }
@@ -41,7 +43,29 @@
 
 @media (prefers-reduced-motion: reduce) {
   [data-markdown="token"],
+  [data-markdown][data-animated],
   [data-markdown="caret"] {
     animation: none;
   }
+}
+
+/* STIX Two has a small x-height: size math to match sans-serif text, as KaTeX does. */
+[data-markdown="math"],
+[data-markdown="math-display"] {
+  font-size: 1.3em;
+}
+
+/* A formula wider than its column scales to fit; content-box keeps the padding out of its size. */
+[data-markdown="math-display"] {
+  box-sizing: content-box;
+  max-width: 100%;
+  height: auto;
+  padding-block: 0.5em;
+}
+
+/* A diagram, centered, scrolls when it is wider than its column. */
+[data-markdown="mermaid"] {
+  display: flex;
+  justify-content: safe center;
+  overflow-x: auto;
 }

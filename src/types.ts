@@ -57,15 +57,15 @@ export interface PacingConfig {
   tickMs?: number
   /** Buffer size (code points) below which the consumer slows to mask stalls. Default 5. */
   low?: number
-  /** Buffer size (code points) at/above which the consumer speeds up to drain bursts. Default 50. */
+  /** Buffer size (code points) at/above which the consumer speeds up to drain bursts. Default 25. */
   high?: number
-  /** Reveal rate (code points/sec) when buffer < `low`. Default 15 (≈ 1 char / 2 ticks at 30fps). */
+  /** Reveal rate (code points/sec) when buffer < `low`. Default 30 (≈ 1 cp/tick). */
   slowCps?: number
-  /** Reveal rate (code points/sec) when `low` <= buffer < `high`. Default 30 (≈ 1 cp/tick). */
+  /** Reveal rate (code points/sec) when `low` <= buffer < `high`. Default 60 (≈ 2 cp/tick). */
   normCps?: number
-  /** Base reveal rate (code points/sec) when buffer >= `high`. Default 120 (≈ 4 cp/tick). */
+  /** Base reveal rate (code points/sec) when buffer >= `high`. Default 60 (≈ 2 cp/tick). */
   fastCps?: number
-  /** Scale `fastCps` up with `buffer / high` (capped at 10x) so large bursts drain in bounded time. Default true. */
+  /** Scale `fastCps` up with `buffer / high`, so the reveal keeps up with a network of any speed. Default true. */
   scaleFast?: boolean
 }
 
@@ -74,8 +74,9 @@ export interface StreamupProps {
   streaming?: boolean
   /**
    * Adaptive typewriter pacing. `false` (or `tickMs <= 0`) disables it (synchronous
-   * passthrough). `undefined` enables it with defaults when `streaming` is on, and
-   * disables it when `streaming` is off. An object tunes the leaky bucket.
+   * passthrough). `undefined` paces a stream with defaults, until all of it is on
+   * screen, and leaves text that never streamed alone. `true` or an object paces
+   * every change. An object tunes the leaky bucket.
    */
   pacing?: PacingConfig | boolean
   components?: StreamupComponents
@@ -89,8 +90,8 @@ export interface StreamupProps {
   footnotes?: FootnoteMode
   /**
    * Fade in new text while streaming, as Words does: each arrival is wrapped
-   * in `<span data-markdown="token">` until the stream ends. Code blocks do
-   * not fade. Needs `@opticlm/streamup/styles.css`. Default `false`.
+   * in `<span data-markdown="token">` until the stream ends, and a formula
+   * fades as one. Code blocks do not fade. Needs `@opticlm/streamup/styles.css`. Default `false`.
    */
   animated?: boolean
   /**

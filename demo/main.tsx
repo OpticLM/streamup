@@ -7,12 +7,24 @@ import {
   useState,
 } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Streamup } from '../src/index.js'
+import { CodeBlock, type CodeBlockProps, Streamup } from '../src/index.js'
+import { PeleRenderer } from '../src/pele/index.js'
 import { createProgram } from '../src/quickjs/index.js'
 import type { CaretShape, PacingConfig } from '../src/types.js'
 import '../src/styles.css'
 import './demo.css'
-import { components, LIVE_MARKDOWN, tags } from './live.js'
+import GFM_MARKDOWN from './gfm.md?raw'
+import { LIVE_MARKDOWN, components as liveComponents, tags } from './live.js'
+
+const components = {
+  ...liveComponents,
+  'code-block': (props: CodeBlockProps) =>
+    props.language === 'mermaid' ? (
+      <PeleRenderer {...props} />
+    ) : (
+      <CodeBlock {...props} />
+    ),
+}
 
 type DeliveryMode = 'steady' | 'burst'
 type CaretOption = 'off' | CaretShape
@@ -114,6 +126,7 @@ async function readAnswer(response: Response, onChunk: (text: string) => void) {
 
 const PRESETS = [
   { id: 'balanced', label: '综合回答', markdown: DEFAULT_MARKDOWN },
+  { id: 'gfm', label: 'GFM 全览', markdown: GFM_MARKDOWN },
   { id: 'long', label: '长文档压力', markdown: LONG_MARKDOWN },
   { id: 'code', label: '代码回答', markdown: CODE_MARKDOWN },
   { id: 'live', label: '交互组件', markdown: LIVE_MARKDOWN },
@@ -127,14 +140,14 @@ const DEFAULT_CONTROLS: Controls = {
   pacing: {
     tickMs: 33,
     low: 5,
-    high: 50,
-    slowCps: 15,
-    normCps: 30,
-    fastCps: 120,
+    high: 25,
+    slowCps: 30,
+    normCps: 60,
+    fastCps: 60,
     scaleFast: true,
   },
   animated: true,
-  caret: 'block',
+  caret: 'off',
   math: true,
 }
 

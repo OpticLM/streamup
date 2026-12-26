@@ -36,23 +36,29 @@ When `streaming` is on, `Streamup` reveals the document with an adaptive "typewr
 
 The drain rate adapts to the buffer depth (measured in code points):
 
-| Buffer       | Rate      | Default                     | Why                                                                            |
-| ------------ | --------- | --------------------------- | ------------------------------------------------------------------------------ |
-| `< low`      | `slowCps` | 15 cps (≈ 1 char / 2 ticks) | Network stalled — slow down to stretch the remaining tokens and mask the pause |
-| `low`…`high` | `normCps` | 30 cps (≈ 1 cp / tick)      | Steady typewriter cadence                                                      |
-| `>= high`    | `fastCps` | 120 cps (≈ 4 cp / tick)     | Burst arrived — speed up to catch up                                           |
+| Buffer       | Rate                      | Default                       | Why                                                                            |
+| ------------ | ------------------------- | ----------------------------- | ------------------------------------------------------------------------------ |
+| `< low`      | `slowCps`                 | below 5: 30 cps (≈ 1 cp/tick) | Network stalled — slow down to stretch the remaining tokens and mask the pause |
+| `low`…`high` | `normCps`                 | 5 to 25: 60 cps               | Steady typewriter cadence                                                      |
+| `≥ high`     | `fastCps * buffer / high` | from 25: 60 cps and up        | Keep up with the network                                                       |
 
-With `scaleFast` (default on), `fastCps` is multiplied by `min(10, buffer / high)` so a large backlog drains in bounded time — without it, a fast model delivering 200–600 cps would outpace 120 cps and the UI would lag ever further behind completion. Fractional cp/tick rates (e.g. 0.5 cp/tick) are realized with a credit accumulator, and emission advances by code point so an emoji is never split across frames.
+Above `high` the rate follows the buffer (`scaleFast`, on by default), so the text stays the same `high / fastCps` seconds behind the network, about 0.4, whatever its speed. `fastCps` equals `normCps` on purpose: a step between them is one the buffer swings around, and a slow model's text would alternate between two speeds. Fractional cp/tick rates are realized with a credit accumulator, and emission advances by code point so an emoji is never split across frames. A formula is one step of the reveal, however long its TeX.
 
-When `streaming` flips to `false` the buffer flushes instantly — the full document is shown at once, healing off. Pass `pacing={false}` (or `tickMs <= 0`) to disable pacing entirely and render every change synchronously. Tune the bucket with an object:
+When `streaming` flips to `false`, what is still in the buffer is revealed within 0.4 seconds, so an answer never ends with a jump. Pass `pacing={false}` (or `tickMs <= 0`) to disable pacing entirely and render every change synchronously. Tune the bucket with an object:
 
 ```tsx
-;<Streamup streaming pacing={{ tickMs: 16, normCps: 60, fastCps: 200 }}>
+;<Streamup streaming pacing={{ tickMs: 16, normCps: 120, fastCps: 120 }}>
   {markdown}
 </Streamup>
 ```
 
 Internally Words' HTML renderer renders the revealed text, keeping completed blocks and reparsing only the unfinished end. Streamup splits that HTML into its top-level blocks (paragraphs, code, lists, …) and caches the React element of each, so per-tick cost stays flat as the buffer grows. Once a footnote or link reference definition appears, Words renders the whole document on every tick; unchanged blocks still come from the cache.
+
+### Unfinished syntax
+
+A stream never shows a reader syntax it will take back. Words completes what it can: `**bo` is bold already, and a link reads as its text. Streamup holds back the rest until the stream has said what it is: `**` before the text it opens, the `-` that would make a heading of the line above it, and a line of pipes that may be a table.
+
+Text grows by the character. What is laid out as one piece grows by the line: a table row and each line of a display formula show once they are complete, and an inline formula once it closes. `$5` and `$PATH` are soon seen to be no formula.
 
 While streaming, a code fence that hasn't closed yet renders as `<pre data-markdown-incomplete>`, and a link still waiting for its URL as `<a data-markdown-incomplete>`, in case you want to style them.
 
@@ -70,7 +76,7 @@ import '@opticlm/streamup/styles.css'
 </div>
 ```
 
-- `animated` wraps each arrival of text in `<span data-markdown="token">`, which fades in over 180 ms. Code blocks and math don't fade.
+- `animated` wraps each arrival of text in `<span data-markdown="token">`, which fades in over 180 ms. A formula fades in as one piece, and code blocks don't fade.
 - `caret` (`'block'` or `'circle'`) adds a zero-width `<span data-markdown="caret" aria-hidden="true">` at the end of the text: inside the deepest last block, or at the end of the last line of a streaming code block. Its glyph is CSS content, so copied text never includes it.
 - Both exist only while more text is coming. Once the stream ends and pacing has revealed all of it, Streamup renders the plain HTML again, exactly as without them.
 
@@ -148,9 +154,10 @@ These props are Words' `CodeOptions`, so a renderer written for Words' `plugins.
 
 ## Math
 
-Math needs no extra package and no CSS: Words renders TeX to SVG.
+Math needs no extra package: Words renders TeX to SVG, and `@opticlm/streamup/styles.css` sizes it to match the text around it.
 
 ```tsx
+import '@opticlm/streamup/styles.css'
 ;<Streamup>
   {
     'Inline $e^{i\\pi} + 1 = 0$, and display:\n\n$$\n\\sum_{n=1}^\\infty \\frac{1}{n^2}\n$$'
@@ -160,16 +167,9 @@ Math needs no extra package and no CSS: Words renders TeX to SVG.
 
 - Inline: `$x^2$`. As in Pandoc, the opening `$` needs a non-space after it, and the closing `$` a non-space before it and no digit after it, so `$5 and $10` stays text.
 - Display: `$$…$$`, a block from a line starting with `$$` to a line ending with `$$`, or a fenced ` ```math ` block.
+- LaTeX's own delimiters, which many models write: `\(…\)` and `\[…\]`. Brackets escaped for Markdown, as in `\[1\]`, stay text.
 
-Each formula is an `<svg role="img" aria-label="…TeX…">` drawn in `currentColor`, inline or as a centered block. Glyphs come from the system math font; the layout uses the metrics of STIX Two Math, which Apple systems include, and other math fonts work with small spacing differences. A formula Words cannot lay out shows as code.
-
-STIX Two has a small x-height, so math reads small next to sans-serif text. Scale it up as KaTeX does:
-
-```css
-.typeset svg[font-family*="Math"] {
-  font-size: 1.3em;
-}
-```
+Each formula is an `<svg role="img" aria-label="…TeX…">` drawn in `currentColor`, inline (`data-markdown="math"`) or as a centered block (`data-markdown="math-display"`). Glyphs come from the system math font; the layout uses the metrics of STIX Two Math, which Apple systems include, and other math fonts work with small spacing differences: load STIX Two Math as a web font for the same formulas everywhere. A formula Words cannot lay out shows as code.
 
 Pass `math={false}` to leave dollar signs as text.
 
@@ -203,7 +203,7 @@ const components = {
 </Streamup>
 ````
 
-Pele renders on the client after mount; server-rendered HTML contains a source fallback because Pele's text measurement depends on browser canvas metrics. While the fence streams, the diagram grows with each complete line, and a line that does not parse keeps the last diagram; an open fence with no diagram yet shows nothing. Once the fence closes, source Pele cannot render (a syntax error, an unsupported diagram type, a size limit) shows as code. `@opticlm/streamup/pele` imports all of Pele, so load the component lazily if your bundle size matters. Or render directly:
+Pele renders on the client after mount; server-rendered HTML contains a source fallback because Pele's text measurement depends on browser canvas metrics. `styles.css` centers a diagram, and scrolls one wider than its column. While the fence streams, the diagram grows with each complete line, and a line that does not parse keeps the last diagram; an open fence with no diagram yet shows nothing. Once the fence closes, source Pele cannot render (a syntax error, an unsupported diagram type, a size limit) shows as code. `@opticlm/streamup/pele` imports all of Pele, so load the component lazily if your bundle size matters. Or render directly:
 
 ```tsx
 import { PeleRenderer } from '@opticlm/streamup/pele'
@@ -327,7 +327,7 @@ const components = { card: Card, button: Button }
 
 ### Tags
 
-`tags` names the tags the Markdown may use, with the attributes each takes. Map each one to its component in `components`. A component gets its attributes as props (`TagProps`), as strings: `<slider min="0">` passes `min="0"`. A tag may share its name with an HTML element, such as `button`, and its component gets the same. A tag with no component is the element itself, which is how a document may draw with `svg` or fill a `table`. Raw HTML you do not declare is dropped, as before.
+`tags` names the tags the Markdown may use, with the attributes each takes. Map each one to its component in `components`. A component gets its attributes as props (`TagProps`), as strings: `<slider min="0">` passes `min="0"`. A tag may share its name with an HTML element, such as `button`, and its component gets the same. A tag with no component is the element itself, which is how a document may draw with `svg` or fill a `table`. The component of `svg` or `input` is for the ones the document writes: a formula and a task list's checkbox, which Words draws with the same elements, stay as they are. Raw HTML you do not declare is dropped, as before.
 
 Models write tags the way they write HTML, which CommonMark does not always read as they mean. So before Words reads the document, Streamup lays out the tags you declare:
 

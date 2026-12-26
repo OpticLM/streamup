@@ -38,10 +38,24 @@ function markIncompleteLinks(tree: Root): void {
   })
 }
 
-/** Remove Words' internal markers after its code blocks have been normalized. */
-function stripWordsMarkers(tree: Root): void {
+/**
+ * Words draws a formula as an `svg` and a task's checkbox as an `input`. Where
+ * the document may write these tags itself, their components are for what it
+ * wrote, so Words' own go by these names.
+ */
+const DRAWN = { 'words-svg': 'svg', 'words-input': 'input' } as const
+
+/**
+ * Remove Words' internal markers after its code blocks have been normalized.
+ * A formula keeps its own, for `styles.css` to size it by.
+ */
+function stripWordsMarkers(tree: Root, tags: Tags | undefined): void {
   visit(tree, 'element', (node) => {
-    delete node.properties.dataMarkdown
+    const marker = node.properties.dataMarkdown
+    const formula = marker === 'math' || marker === 'math-display'
+    if (!formula) delete node.properties.dataMarkdown
+    if (tags && node.tagName in tags && (formula || marker === 'input'))
+      node.tagName = `words-${node.tagName}`
   })
 }
 
@@ -77,11 +91,11 @@ export function renderBlock(
   if (footnotes === 'inline') inlineFootnotes(tree)
   codeBlocks(tree)
   const { cells, bound } = program ? live(tree) : { cells: [], bound: false }
-  stripWordsMarkers(tree)
+  stripWordsMarkers(tree, tags)
   decorate?.(tree)
   const element = toJsxRuntime(tree, {
     Fragment,
-    components,
+    components: tags ? { ...components, ...DRAWN } : components,
     ignoreInvalidStyle: true,
     jsx,
     jsxs,

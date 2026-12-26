@@ -64,6 +64,16 @@ describe('PeleRenderer', () => {
     )
   })
 
+  it('never shows the source of a fence between two diagrams', async () => {
+    const { container, rerender } = render(<PeleRenderer code={FLOWCHART} />)
+    await waitFor(() =>
+      expect(container.querySelector('svg.pele')).not.toBeNull(),
+    )
+    rerender(<PeleRenderer code={`${FLOWCHART}  B --> C\n`} />)
+    expect(container.textContent).toContain('C')
+    expect(container.querySelector('svg.pele')).not.toBeNull()
+  })
+
   it('leaves other languages to the code block it delegates to', () => {
     const out = renderToStaticMarkup(
       createElement(Streamup, { components }, '```js\nlet a\n```'),

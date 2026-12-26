@@ -26,9 +26,11 @@ import {
   splitDocument,
 } from './parse/blocks.js'
 import { CODE_BLOCK_TAG } from './parse/code-blocks.js'
+import { holdPending, pastFormula } from './parse/pending.js'
 import { type RenderedBlock, renderBlock } from './parse/render-block.js'
 import type { Fading } from './parse/streaming.js'
 import { fadeIn, placeCaret, shown } from './parse/streaming.js'
+import { texDelimiters } from './parse/tex.js'
 import type {
   PacingConfig,
   StreamupComponents,
@@ -37,33 +39,36 @@ import type {
 import type { PacingOptions } from './usePacedStream.js'
 import { usePacedStream } from './usePacedStream.js'
 
+/**
+ * `fastCps` equals `normCps`, so the rate has no step for the buffer to swing
+ * around: above `high` it follows the buffer, and the text stays the same
+ * `high / fastCps` seconds, about 0.4, behind a network of any speed.
+ */
 const DEFAULT_PACING = {
   tickMs: 33,
   low: 5,
-  high: 50,
-  slowCps: 15,
-  normCps: 30,
-  fastCps: 120,
+  high: 25,
+  slowCps: 30,
+  normCps: 60,
+  fastCps: 60,
   scaleFast: true,
 }
 
 function resolvePacing(
   pacing: PacingConfig | boolean | undefined,
-  streaming: boolean,
 ): PacingOptions {
-  if (pacing === false) return { ...DEFAULT_PACING, tickMs: 0, enabled: false }
-  if (pacing === true) return { ...DEFAULT_PACING, enabled: true }
-  if (pacing === undefined) return { ...DEFAULT_PACING, enabled: streaming }
-  const tickMs = pacing.tickMs ?? DEFAULT_PACING.tickMs
+  if (pacing === false) return { ...DEFAULT_PACING, tickMs: 0, always: false }
+  if (pacing === true || pacing === undefined)
+    return { ...DEFAULT_PACING, always: pacing === true }
   return {
-    tickMs,
+    tickMs: pacing.tickMs ?? DEFAULT_PACING.tickMs,
     low: pacing.low ?? DEFAULT_PACING.low,
     high: pacing.high ?? DEFAULT_PACING.high,
     slowCps: pacing.slowCps ?? DEFAULT_PACING.slowCps,
     normCps: pacing.normCps ?? DEFAULT_PACING.normCps,
     fastCps: pacing.fastCps ?? DEFAULT_PACING.fastCps,
     scaleFast: pacing.scaleFast ?? DEFAULT_PACING.scaleFast,
-    enabled: tickMs > 0,
+    always: true,
   }
 }
 
@@ -80,15 +85,19 @@ export function Streamup({
   program: createProgram,
 }: StreamupProps) {
   const markdown = children ?? ''
-  const pacingOptions = useMemo(
-    () => resolvePacing(pacing, streaming),
-    [pacing, streaming],
-  )
   const past = useCallback(
-    (text: string, end: number) => (tags ? pastHidden(text, end, tags) : end),
-    [tags],
+    (text: string, end: number) => {
+      const shown = math ? pastFormula(text, end) : end
+      return tags ? pastHidden(text, shown, tags) : shown
+    },
+    [math, tags],
   )
-  const source = usePacedStream(markdown, pacingOptions, past)
+  const source = usePacedStream(
+    markdown,
+    streaming,
+    resolvePacing(pacing),
+    past,
+  )
   // More is coming until the stream ends and pacing has revealed all of it.
   const live = streaming || source !== markdown
 
@@ -112,7 +121,8 @@ export function Streamup({
       renderer.configure(options, true)
       rendererOptions.current = options
     }
-    let input = source
+    let input = math ? texDelimiters(source, live) : source
+    if (live) input = holdPending(input, math)
     if (live && footnotes === 'inline') input = holdPendingFootnote(input)
     if (tags) {
       const interpolate = hasProgram && hasCells(input)
@@ -121,7 +131,7 @@ export function Streamup({
     }
     const { html } = renderer.render(input, live, live)
     return settleOpenFence(html, input, live)
-  }, [renderer, options, source, live, footnotes, tags, hasProgram])
+  }, [renderer, options, source, live, math, footnotes, tags, hasProgram])
   const { blocks, footnotes: definitions } = useMemo(
     () => splitDocument(html, footnotes),
     [html, footnotes],

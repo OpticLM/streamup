@@ -1,7 +1,6 @@
-import type { MermaidPlugin } from '@pierre/words/html'
 import { createMermaidPlugin } from '@pierre/words/mermaid'
 import type { RenderOptions } from 'pele'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useMemo, useSyncExternalStore } from 'react'
 import { CodeBlock } from '../code-block.js'
 
 export type { RenderOptions as PeleOptions } from 'pele'
@@ -19,16 +18,30 @@ export interface PeleRendererProps {
   options?: RenderOptions
 }
 
-interface PluginState {
-  idPrefix: string
-  options?: RenderOptions
-  plugin: MermaidPlugin
+type Pele = typeof import('pele')
+
+/** Pele once it has loaded, or `null` if it could not. */
+let pele: Pele | null | undefined
+const waiting = new Set<() => void>()
+
+function subscribe(changed: () => void): () => void {
+  waiting.add(changed)
+  if (pele === undefined)
+    import('pele')
+      .catch(() => null)
+      .then((loaded) => {
+        pele = loaded
+        for (const changed of waiting) changed()
+      })
+  return () => waiting.delete(changed)
 }
 
 /**
  * Draws Mermaid source as SVG with Pele, through Words' Mermaid plugin
- * (`@pierre/words/mermaid`). Pele is loaded and invoked only in an effect, so
- * server rendering stays deterministic and does not depend on canvas metrics.
+ * (`@pierre/words/mermaid`). Pele loads with the first diagram on the client,
+ * so server rendering stays deterministic and does not depend on canvas
+ * metrics; from then on each change draws in the render it comes in, and the
+ * source never flashes between two diagrams.
  */
 export function PeleRenderer({
   code,
@@ -38,42 +51,29 @@ export function PeleRenderer({
   // Pele's default `idPrefix` is a constant, so inlining several diagrams on
   // one page would repeat their SVG ids. A per-instance prefix keeps them unique.
   const idPrefix = `pele-${useId().replace(/:/g, '_')}`
-  const [html, setHtml] = useState<string | null>(null)
+  const loaded = useSyncExternalStore(
+    subscribe,
+    () => pele,
+    () => undefined,
+  )
   // The plugin remembers the last diagram of an open fence, so it lives as
   // long as the block does.
-  const plugin = useRef<PluginState | null>(null)
+  const plugin = useMemo(
+    () =>
+      loaded &&
+      createMermaidPlugin({ render: loaded.render }, { idPrefix, ...options }),
+    [loaded, idPrefix, options],
+  )
+  const html = useMemo(
+    () =>
+      plugin?.render({ code, language: 'mermaid', meta: '', isIncomplete }) ??
+      null,
+    [plugin, code, isIncomplete],
+  )
 
-  useEffect(() => {
-    let cancelled = false
-    setHtml(null)
-    import('pele')
-      .then(({ render }) => {
-        if (cancelled) return
-        let current = plugin.current
-        if (current?.idPrefix !== idPrefix || current.options !== options) {
-          current = {
-            idPrefix,
-            options,
-            plugin: createMermaidPlugin({ render }, { idPrefix, ...options }),
-          }
-          plugin.current = current
-        }
-        const next = current.plugin.render({
-          code,
-          language: 'mermaid',
-          meta: '',
-          isIncomplete,
-        })
-        if (!cancelled) setHtml(next)
-      })
-      .catch(() => {
-        if (!cancelled) setHtml(null)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [idPrefix, options, code, isIncomplete])
-
+  // An open fence with no diagram yet shows nothing.
+  if (html === '' || (html === null && isIncomplete && loaded !== null))
+    return null
   if (html === null)
     return (
       <CodeBlock
@@ -83,8 +83,6 @@ export function PeleRenderer({
         isIncomplete={isIncomplete}
       />
     )
-  // An open fence with no diagram yet shows nothing.
-  if (html === '') return null
   return (
     <div
       // biome-ignore lint/security/noDangerouslySetInnerHtml: Pele emits sanitized SVG: no scripts or event handlers, and unsafe URL schemes are blocked (https://pele.run/security)

@@ -45,12 +45,21 @@ describe('animated', () => {
     )
   })
 
-  it('leaves code blocks and math alone', () => {
-    const s = stream({ animated: true })
-    const html = s.update('$x^2$ and\n\n```js\nlet a')
-    expect(html).toContain(`${TOKEN} and</span>`)
-    expect(html.match(/<svg.*<\/svg>/s)?.[0]).not.toContain('data-markdown')
+  it('leaves code blocks alone', () => {
+    const html = stream({ animated: true }).update('and\n\n```js\nlet a')
     expect(html).toContain('<code class="language-js">let a</code>')
+  })
+
+  it('fades a formula in once, as one piece', () => {
+    const s = stream({ animated: true })
+    s.update('So')
+    const html = s.update('So $x^2$')
+    expect(html).toMatch(/<svg [^>]*data-markdown="math"[^>]*data-animated/)
+    expect(html.match(/<svg.*<\/svg>/s)?.[0]).not.toContain(TOKEN)
+    // Text after it is an arrival of its own, and the formula stays as it was.
+    const next = s.update('So $x^2$ is')
+    expect(next).toMatch(/<svg [^>]*data-animated/)
+    expect(next).toContain(`${TOKEN} is</span>`)
   })
 
   it('never wraps whitespace between elements', () => {
@@ -89,7 +98,7 @@ describe('caret', () => {
 
   it('goes into the deepest last block', () => {
     expect(at('- a\n  - b')).toContain(`<li>b${CARET}</li>`)
-    expect(at('| a |\n|---|\n| b |')).toContain(`<td>b${CARET}</td>`)
+    expect(at('| a |\n|---|\n| b |\n')).toContain(`<td>b${CARET}</td>`)
   })
 
   it('sits at the end of the last line of code', () => {

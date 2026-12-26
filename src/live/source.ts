@@ -1,3 +1,4 @@
+import { CODE_SPAN, FENCED } from '../parse/code.js'
 import type { Tags } from './directives.js'
 
 /** The element `{{ expression }}` stands for, which shows the expression's value. */
@@ -24,9 +25,8 @@ const TAG = `<(?<close>/?)(?<name>[a-zA-Z][\\w-]*)(?<attributes>${ATTRIBUTES})\\
  */
 const TOKEN = new RegExp(
   [
-    /^[ \t>]*(?<fence>`{3,}(?!.*`)|~{3,})(?<info>.*)(?:\n(?![ \t>]*\k<fence>[`~]*[ \t]*$).*)*(?:\n.*)?/
-      .source,
-    /(?<!`)(?<ticks>`+)(?!`)(?:.|\n(?!\s*\n))*?(?<!`)\k<ticks>(?!`)/.source,
+    FENCED,
+    CODE_SPAN,
     /(?<dollar>(?<!\\)\$)?\{\{(?<expression>.*?)\}\}/.source,
     TAG,
   ].join('|'),
