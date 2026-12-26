@@ -1,5 +1,5 @@
 /*
- * The styles of @opticlm/streamup, the same as Words' own.
+ * The styles of @opticlm/streamup, which follow Words' own.
  *
  * Streaming effects: `animated` fades in each arrival of text, and `caret`
  * marks where text arrives. Both exist only while streaming. Set
@@ -49,10 +49,10 @@
   }
 }
 
-/* STIX Two has a small x-height: size math to match sans-serif text, as KaTeX does. */
+/* STIX Two is a little smaller than sans-serif text: this makes its digits and capitals as tall. */
 [data-markdown="math"],
 [data-markdown="math-display"] {
-  font-size: 1.3em;
+  font-size: 1.1em;
 }
 
 /* A formula wider than its column scales to fit; content-box keeps the padding out of its size. */

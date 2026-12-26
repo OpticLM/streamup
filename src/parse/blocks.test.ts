@@ -159,8 +159,8 @@ describe('settleOpenFence', () => {
     expect(settle(md, true)).toBe(words(md, true))
   })
 
-  it('settles an open fence from the current HTML renderer', () => {
-    const md = '```js\nlet'
+  it('settles an open fence from the current HTML renderer, after a closed one', () => {
+    const md = '```js\nlet a\n```\n\n```js\nlet'
     const html = settleOpenFence(currentWords(md, true), md, true)
     expect(html).toContain('data-incomplete="true"')
     expect(html).toContain('>let</span></code></pre>')

@@ -60,6 +60,8 @@ describe('holdPending', () => {
     ['a display formula until its first line', 'So\n\n$$\n\\fra', 'So\n\n'],
     ["a display formula's unfinished line", '$$\na\\\\\n\\fra', '$$\na\\\\\n'],
     ['the line that would make a heading of its paragraph', 'So\n-', 'So\n'],
+    ['a fence until its first line says what it is', 'So\n\n```js', 'So\n\n'],
+    ["a task's box until the task", 'So\n\n- [x] ', 'So\n\n'],
     ['the start of a closing fence', '```js\na\n``', '```js\na\n'],
     ['delimiters that open or close', 'So **', 'So '],
   ])('holds back %s', (_, markdown, shown) => {

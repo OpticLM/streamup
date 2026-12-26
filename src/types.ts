@@ -45,7 +45,11 @@ export type StreamupComponents = {
 } & {
   'code-block'?: ComponentType<CodeBlockProps>
   'footnote-ref'?: ComponentType<FootnoteRefProps>
+  'live-cell'?: ComponentType
   'live-value'?: ComponentType<{ readonly value?: unknown }>
+  'task-checkbox'?:
+    | ComponentType<React.JSX.IntrinsicElements['input']>
+    | keyof React.JSX.IntrinsicElements
   [tagName: string]:
     | AnyComponent
     | keyof React.JSX.IntrinsicElements

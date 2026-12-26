@@ -367,6 +367,8 @@ Any declared attribute can be bound with `:`. Events and `v-model` are what a co
 
 `{{ }}` means something only in a document with a cell. Elsewhere it is text, as in an answer about Vue or GitHub Actions. To show values your own way, such as in the user's number format, give `components` a `'live-value'`.
 
+A cell shows nothing, and can take seconds to stream. `components['live-cell']` stands in its place while it is being written, for a status such as "Working…".
+
 What crosses into the program is data: a component's callback reports a string, a number, an array or a plain object as `$event`, and an event object as `undefined`. What comes back is the JSON of each value. An element of HTML's own never gets a computed value with a `url(…)` in it, since loading one would carry data out.
 
 ### Cells
@@ -442,7 +444,7 @@ A program is anything that implements `Program`: `run(cells)`, `watch(expression
 
 ## Customizing the output
 
-`components` is the one way to change what Streamup renders. Map any tag Words emits, or one you declare in [`tags`](#tags), to a React component, or one of Streamup's own elements: `code-block` for [fenced code](#code-blocks) and `footnote-ref` for [inline footnotes](#footnotes). Native tags also receive the element's hast `node`. As in Words' own React component, Markdown goes straight to HTML, so there are no remark or rehype plugins.
+`components` is the one way to change what Streamup renders. Map any tag Words emits, or one you declare in [`tags`](#tags), to a React component, or one of Streamup's own elements: `code-block` for [fenced code](#code-blocks), `footnote-ref` for [inline footnotes](#footnotes), and `task-checkbox` for the box of a task, which gets an `input`'s props (`checked`). A task list has GitHub's classes, `contains-task-list` and `task-list-item`, which shadcn/typeset styles. Native tags also receive the element's hast `node`. As in Words' own React component, Markdown goes straight to HTML, so there are no remark or rehype plugins.
 
 ## What's parsed by default
 

@@ -19,6 +19,21 @@ describe('rendering', () => {
     )
   })
 
+  it("marks a task list as GitHub does, and draws its boxes with `components['task-checkbox']`", () => {
+    const md = '- [x] a\n- [ ] b\n  - c'
+    expect(
+      render(md, {
+        components: {
+          'task-checkbox': ({ checked }) => (checked ? 'yes' : 'no'),
+        },
+      }).replace(/\n/g, ''),
+    ).toBe(
+      '<ul class="contains-task-list"><li class="task-list-item">yes a</li><li class="task-list-item">no b<ul><li>c</li></ul></li></ul>',
+    )
+    expect(render('- [ ] a\n\n  b')).toContain('<li class="task-list-item">')
+    expect(render('- a')).toBe('<ul>\n<li>a</li>\n</ul>')
+  })
+
   it('renders fenced code with a language class', () => {
     expect(render('```js\nconst x = 1\n```')).toBe(
       '<pre><code class="language-js">const x = 1\n</code></pre>',

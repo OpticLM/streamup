@@ -79,7 +79,8 @@ export function splitDocument(
 }
 
 const OPEN_FENCE = '<pre data-markdown-incomplete>'
-const OPEN_WORDS_FENCE = '<div data-markdown="code-block"'
+const OPEN_WORDS_FENCE =
+  /<div data-markdown="code-block"[^>]*(?<mark> data-incomplete="true")[^>]*>/
 
 /**
  * Words marks an open fence whether or not more text is coming, and ends its
@@ -95,22 +96,16 @@ export function settleOpenFence(
   markdown: string,
   live: boolean,
 ): string {
-  const wordsAt = html.indexOf(OPEN_WORDS_FENCE)
-  const wordsEnd = html.indexOf('>', wordsAt)
-  const wordsOpen =
-    wordsAt !== -1 &&
-    wordsEnd !== -1 &&
-    html.slice(wordsAt, wordsEnd).includes('data-incomplete="true"')
-  if (wordsOpen) {
-    if (!live) {
-      const opening = html
-        .slice(wordsAt, wordsEnd)
-        .replace(' data-incomplete="true"', '')
-      return html.slice(0, wordsAt) + opening + html.slice(wordsEnd)
-    }
+  const open = OPEN_WORDS_FENCE.exec(html)
+  if (open) {
+    if (!live)
+      return (
+        html.slice(0, open.index) +
+        open[0].replace(open.groups?.mark ?? '', '') +
+        html.slice(open.index + open[0].length)
+      )
     if (/[\n\r]$/.test(markdown)) return html
-    const end = html.indexOf('</span></code></pre>', wordsAt)
-    if (end === -1) return html
+    const end = html.indexOf('</span></code></pre>', open.index)
     return html[end - 1] === '\n'
       ? html.slice(0, end - 1) + html.slice(end)
       : html

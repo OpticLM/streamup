@@ -1,4 +1,4 @@
-import type { Root } from 'hast'
+import type { ElementContent, Root } from 'hast'
 import { fromHtmlIsomorphic } from 'hast-util-from-html-isomorphic'
 import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
 import type { ReactNode } from 'react'
@@ -7,6 +7,7 @@ import { visit } from 'unist-util-visit'
 import { inlineFootnotes } from '../footnote/inline-footnotes.js'
 import type { FootnoteMode } from '../footnote/types.js'
 import {
+  LIVE_CELL_TAG,
   live,
   readAttributes,
   type Tags,
@@ -38,24 +39,43 @@ function markIncompleteLinks(tree: Root): void {
   })
 }
 
-/**
- * Words draws a formula as an `svg` and a task's checkbox as an `input`. Where
- * the document may write these tags itself, their components are for what it
- * wrote, so Words' own go by these names.
- */
-const DRAWN = { 'words-svg': 'svg', 'words-input': 'input' } as const
+/** What a formula goes by where the document may write an `svg` itself. */
+const FORMULA_TAG = 'words-svg'
+/** What a task's checkbox goes by. */
+const TASK_CHECKBOX_TAG = 'task-checkbox'
+
+const isTaskCheckbox = (node: ElementContent | undefined): boolean =>
+  node?.type === 'element' && node.properties.dataMarkdown === 'input'
+
+/** Mark a task and its list with GitHub's classes, which shadcn/typeset styles. */
+function markTasks(tree: Root): void {
+  visit(tree, 'element', (item, _, list) => {
+    if (item.tagName !== 'li' || list?.type !== 'element') return
+    const first = item.children.find(({ type }) => type === 'element')
+    // The checkbox of a loose item is in its first paragraph.
+    if (
+      !isTaskCheckbox(first) &&
+      !(first?.type === 'element' && isTaskCheckbox(first.children[0]))
+    )
+      return
+    item.properties.className = ['task-list-item']
+    list.properties.className = ['contains-task-list']
+  })
+}
 
 /**
  * Remove Words' internal markers after its code blocks have been normalized.
- * A formula keeps its own, for `styles.css` to size it by.
+ * Words draws a formula as an `svg` and a task's checkbox as an `input`: where
+ * the document may write these tags itself, their components are for what it
+ * wrote. A formula keeps its marker, for `styles.css` to size it by.
  */
 function stripWordsMarkers(tree: Root, tags: Tags | undefined): void {
   visit(tree, 'element', (node) => {
     const marker = node.properties.dataMarkdown
     const formula = marker === 'math' || marker === 'math-display'
     if (!formula) delete node.properties.dataMarkdown
-    if (tags && node.tagName in tags && (formula || marker === 'input'))
-      node.tagName = `words-${node.tagName}`
+    if (formula && tags && 'svg' in tags) node.tagName = FORMULA_TAG
+    if (marker === 'input') node.tagName = TASK_CHECKBOX_TAG
   })
 }
 
@@ -90,12 +110,20 @@ export function renderBlock(
   cjkAutolinkBoundary(tree)
   if (footnotes === 'inline') inlineFootnotes(tree)
   codeBlocks(tree)
-  const { cells, bound } = program ? live(tree) : { cells: [], bound: false }
+  const { cells, bound } = program
+    ? live(tree, LIVE_CELL_TAG in components)
+    : { cells: [], bound: false }
+  markTasks(tree)
   stripWordsMarkers(tree, tags)
   decorate?.(tree)
   const element = toJsxRuntime(tree, {
     Fragment,
-    components: tags ? { ...components, ...DRAWN } : components,
+    components: {
+      [FORMULA_TAG]: 'svg',
+      [TASK_CHECKBOX_TAG]:
+        (tags && 'input' in tags ? undefined : components.input) ?? 'input',
+      ...components,
+    },
     ignoreInvalidStyle: true,
     jsx,
     jsxs,

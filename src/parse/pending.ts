@@ -42,9 +42,11 @@ function lastBlock(markdown: string): Block | undefined {
 
 /**
  * A line that so far is only what a block starts with: a bullet, a number, a
- * heading's `#`, or the `-` that would make a heading of the line above.
+ * heading's `#`, a task's box, or the `-` that would make a heading of the line
+ * above.
  */
-const MARKER = /^(?:[-+*=_#>`~ \t]+|[ \t>]*\d{1,9}[.)]?[ \t]*)$/
+const MARKER =
+  /^(?:[-+*=_#>`~ \t]+|[ \t>]*\d{1,9}[.)]?[ \t]*)(?:\[[ xX]?\]?[ \t]*)?$/
 
 /** Characters that open or close something with what comes next. */
 const DELIMITERS = /[*_~`\\]+$/
@@ -109,6 +111,8 @@ export function holdPending(markdown: string, math: boolean): string {
   const block = lastBlock(markdown)
   if (block?.end === markdown.length) return markdown
   if (block && block.end === undefined && block.mark !== '$$') {
+    // Its first line says what it is: code, a diagram, or a cell of a program.
+    if (block.at >= line) return markdown.slice(0, line)
     const closing = markdown.slice(line).trim()
     return closing !== '' && block.mark.startsWith(closing)
       ? markdown.slice(0, line)

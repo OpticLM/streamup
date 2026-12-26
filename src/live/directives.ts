@@ -10,6 +10,8 @@ import { ATTRIBUTES_NAME, attributesOf, isLive, VALUE_TAG } from './source.js'
 export const BOUND_TAG = 'streamup-bound'
 /** What an element with `v-for` renders in: `Each`. */
 export const EACH_TAG = 'streamup-each'
+/** What stands where a cell is being written. */
+export const LIVE_CELL_TAG = 'live-cell'
 
 /**
  * The tags a document may use, each with the attributes it takes: its props,
@@ -99,17 +101,30 @@ const isCell = (node: Element): boolean =>
 
 /**
  * Take a block's `js live` fences out of its tree: each complete one is a cell
- * of the program, and none shows. Every element with directives renders as
+ * of the program, and does not show; one still being written is where
+ * `components['live-cell']` goes, if there is one. Every element with directives renders as
  * `Bound`, which binds them to the program, and one with `v-for` in an `Each`,
  * which repeats it. Returns the cells, and whether the block binds anything.
  */
-export function live(tree: Root): { cells: string[]; bound: boolean } {
+export function live(
+  tree: Root,
+  showsWriting: boolean,
+): { cells: string[]; bound: boolean } {
   const cells: string[] = []
   let bound = false
   visit(tree, 'element', (node, index, parent) => {
     if (isCell(node) && parent && index !== undefined) {
       if (!node.properties.isIncomplete)
         cells.push(String(node.properties.code))
+      else if (showsWriting) {
+        parent.children[index] = {
+          type: 'element',
+          tagName: LIVE_CELL_TAG,
+          properties: {},
+          children: [],
+        }
+        return undefined
+      }
       parent.children.splice(index, 1)
       return index
     }

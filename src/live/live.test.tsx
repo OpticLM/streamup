@@ -236,6 +236,28 @@ describe('a document without a program', () => {
   })
 })
 
+describe('a cell being written', () => {
+  const html = (markdown: string, streaming: boolean) =>
+    renderToStaticMarkup(
+      createElement(
+        Streamup,
+        {
+          streaming,
+          pacing: false,
+          tags: {},
+          program: () => new Promise(() => {}),
+          components: { 'live-cell': () => <progress /> },
+        },
+        markdown,
+      ),
+    )
+
+  it("is `components['live-cell']` until it is whole", () => {
+    expect(html('```js live\nconst n', true)).toBe('<progress></progress>')
+    expect(html('```js live\nconst n = 1\n```', true)).toBe('')
+  })
+})
+
 describe('a tag Markdown draws with too', () => {
   const drawn: Tags = { input: ['label'], svg: ['viewBox'] }
   const own: StreamupComponents = {
