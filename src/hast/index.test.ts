@@ -5,7 +5,24 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Streamup } from '../streamup.js'
-import { createHastRenderer, type Words } from './index.js'
+import {
+  BOUND_TAG,
+  CODE_BLOCK_TAG,
+  createHastRenderer,
+  createProgramPrelude,
+  directives,
+  EACH_TAG,
+  eventData,
+  FOOTNOTE_REF_TAG,
+  formatInLocale,
+  invokeHandler,
+  loads,
+  parseEach,
+  serializeHast,
+  unwatchExpression,
+  type Words,
+  watchExpression,
+} from './index.js'
 
 afterEach(cleanup)
 
@@ -196,5 +213,89 @@ describe('createHastRenderer', () => {
     rerender(createElement(Streamup, { words: wordsB }, 'hi'))
     expect(disposeA).toHaveBeenCalledTimes(1)
     expect(container.innerHTML).toBe('<p>B:hi</p>')
+  })
+
+  it('tracks monotonic block and footnote revisions and serializes cleanly to JSON', () => {
+    const renderer = createHastRenderer(words)
+    const first = renderer.render('# A\n\nBody[^1]\n\n[^1]: One.', {
+      incomplete: true,
+      footnotes: 'inline',
+    })
+    const second = renderer.render('# A\n\nBody[^1]\n\nTwo\n\n[^1]: One.', {
+      incomplete: true,
+      footnotes: 'inline',
+    })
+    const third = renderer.render('# A\n\nBody[^1]\n\nTwo\n\n[^1]: One!', {
+      incomplete: true,
+      footnotes: 'inline',
+    })
+    renderer.dispose()
+
+    expect(second.blockRevisions[0]).toBe(first.blockRevisions[0])
+    expect(second.blockRevisions[1]).toBe(first.blockRevisions[1])
+    expect(second.blockRevisions[2]).toBeGreaterThan(
+      second.blockRevisions[1] ?? 0,
+    )
+    expect(second.footnoteRevisions.get('1')).toBe(
+      first.footnoteRevisions.get('1'),
+    )
+    expect(third.footnoteRevisions.get('1')).toBeGreaterThan(
+      second.footnoteRevisions.get('1') ?? 0,
+    )
+
+    const serialized = serializeHast(third)
+    const roundTripped = JSON.parse(JSON.stringify(serialized))
+    expect(roundTripped.blocks).toHaveLength(3)
+    expect(roundTripped.blocks[0].revision).toBe(first.blockRevisions[0])
+    expect(roundTripped.footnotes['1'].revision).toBe(
+      third.footnoteRevisions.get('1'),
+    )
+  })
+
+  it('exports tag constants, Live UI binding helpers, and portable prelude helpers', () => {
+    expect(BOUND_TAG).toBe('streamup-bound')
+    expect(EACH_TAG).toBe('streamup-each')
+    expect(CODE_BLOCK_TAG).toBe('code-block')
+    expect(FOOTNOTE_REF_TAG).toBe('footnote-ref')
+
+    const parsed = directives({
+      ':stroke-width': 'w',
+      'v-if': 'open',
+      'v-model': 'name',
+      'v-on:click': 'inc',
+      id: 'x',
+    })
+    expect(parsed.props).toEqual({ id: 'x' })
+    expect(parsed.watched.map(([name]) => name)).toEqual([
+      'strokeWidth',
+      'v-if',
+      'value',
+    ])
+    expect(parsed.handlers.map(([name]) => name)).toEqual([
+      'onValueChange',
+      'onClick',
+    ])
+    expect(parsed.handlers[1]?.[1]).toContain('(inc\n)($event)')
+
+    const each = parseEach('(item, i) in list')
+    expect(each.names).toBe('item, i')
+    expect(each.scopeAt(0)('(item)')).toContain('[0], 0')
+
+    expect(eventData({ ok: true })).toEqual({ ok: true })
+    expect(eventData(new Event('click'))).toBeUndefined()
+    expect(loads('url(https://evil.test)')).toBe(true)
+    expect(loads('url(#local)')).toBe(false)
+
+    const prelude = createProgramPrelude(['notify'])
+    expect(prelude).toContain('alien-signals/index.mjs')
+    expect(prelude).toContain('"notify"')
+    expect(watchExpression(1, 'n()')).toBe('__streamup.watch(1, () => (n()\n))')
+    expect(unwatchExpression(1)).toBe('__streamup.unwatch(1)')
+    expect(invokeHandler('n(1)', 'undefined')).toBe(
+      '(function ($event) {n(1)\n})(undefined)',
+    )
+    expect(
+      formatInLocale('Number', 'toLocaleString', 1234.5, ['de-DE', undefined]),
+    ).toBe('1.234,5')
   })
 })

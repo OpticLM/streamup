@@ -1,7 +1,45 @@
 import type * as WordsHtml from '@pierre/words/html'
 import type { Root } from 'hast'
-import { allowedHtml, type Tags } from '../live/directives.js'
-import { hasCells, holdUnfinished, toMarkdown } from '../live/source.js'
+import { FOOTNOTE_REF_TAG } from '../footnote/inline-footnotes.js'
+import {
+  type BoundDirectives,
+  directives,
+  type EachBinding,
+  eventData,
+  itemsOf,
+  parseEach,
+  propOf,
+  readOf,
+  rootScope,
+  type Scope,
+  statementsOf,
+} from '../live/binding.js'
+import {
+  allowedHtml,
+  BOUND_TAG,
+  EACH_TAG,
+  LIVE_CELL_TAG,
+  type Tags,
+} from '../live/directives.js'
+import {
+  createProgramPrelude,
+  formatInLocale,
+  invokeHandler,
+  PROGRAM_HOST_GLOBAL,
+  SIGNALS_MODULE,
+  SIGNALS_SYSTEM_MODULE,
+  unwatchExpression,
+  watchExpression,
+} from '../live/prelude.js'
+import type { CreateProgram, Program } from '../live/program.js'
+import {
+  hasCells,
+  holdUnfinished,
+  pastHidden,
+  tagsIn,
+  toMarkdown,
+  VALUE_TAG,
+} from '../live/source.js'
 import {
   type FootnoteMode,
   holdPendingFootnote,
@@ -9,8 +47,26 @@ import {
   settleOpenFence,
   splitDocument,
 } from '../parse/blocks.js'
-import { holdPending } from '../parse/pending.js'
-import { type ParsedBlock, parseBlock } from '../parse/render-block.js'
+import { CODE_BLOCK_TAG } from '../parse/code-blocks.js'
+import {
+  createPacer,
+  DEFAULT_PACING,
+  type Pacer,
+  type PacingConfig,
+  type PacingInput,
+  type PacingOptions,
+  type PacingState,
+  type PacingStep,
+  resolvePacing,
+} from '../parse/pacing.js'
+import { holdPending, pastFormula } from '../parse/pending.js'
+import {
+  FORMULA_TAG,
+  type ParsedBlock,
+  parseBlock,
+  TASK_CHECKBOX_TAG,
+} from '../parse/render-block.js'
+import { loads } from '../parse/safe-urls.js'
 import {
   type CaretShape,
   type Fading,
@@ -20,7 +76,56 @@ import {
 } from '../parse/streaming.js'
 import { texDelimiters } from '../parse/tex.js'
 
-export type { CaretShape, FootnoteMode, Tags }
+export type {
+  BoundDirectives,
+  CaretShape,
+  CreateProgram,
+  EachBinding,
+  FootnoteMode,
+  Pacer,
+  PacingConfig,
+  PacingInput,
+  PacingOptions,
+  PacingState,
+  PacingStep,
+  Program,
+  Scope,
+  Tags,
+}
+
+export {
+  BOUND_TAG,
+  CODE_BLOCK_TAG,
+  createPacer,
+  createProgramPrelude,
+  DEFAULT_PACING,
+  directives,
+  EACH_TAG,
+  eventData,
+  FOOTNOTE_REF_TAG,
+  FORMULA_TAG,
+  formatInLocale,
+  invokeHandler,
+  itemsOf,
+  LIVE_CELL_TAG,
+  loads,
+  PROGRAM_HOST_GLOBAL,
+  parseEach,
+  pastFormula,
+  pastHidden,
+  propOf,
+  readOf,
+  resolvePacing,
+  rootScope,
+  SIGNALS_MODULE,
+  SIGNALS_SYSTEM_MODULE,
+  statementsOf,
+  TASK_CHECKBOX_TAG,
+  tagsIn,
+  unwatchExpression,
+  VALUE_TAG,
+  watchExpression,
+}
 
 /**
  * The subset of `@pierre/words/html` that Streamup calls. Pass
@@ -71,12 +176,51 @@ export interface StreamupHastOptions {
 export interface StreamupHast {
   /** Top-level body blocks as HAST roots. Unchanged blocks keep object identity. */
   blocks: Root[]
+  /** Monotonic revision per body block (parallel to `blocks`). */
+  blockRevisions: number[]
   /** Footnote contents as HAST roots, keyed by number (inline mode). */
   footnotes: ReadonlyMap<string, Root>
+  /** Monotonic revision per footnote, keyed by number (inline mode). */
+  footnoteRevisions: ReadonlyMap<string, number>
   /** Complete `js live` cells across the body, in document order. */
   cells: string[]
   /** Whether any block in the body binds something to the program. */
   bound: boolean
+}
+
+export interface SerializedHastBlock {
+  revision: number
+  tree: Root
+}
+
+export interface SerializedStreamupHast {
+  blocks: SerializedHastBlock[]
+  footnotes: Record<string, SerializedHastBlock>
+  cells: string[]
+  bound: boolean
+}
+
+/**
+ * Convert a `StreamupHast` result into a JSON-safe plain object for
+ * cross-boundary hosts (e.g. `quickjs-ng` → Kotlin/Swift).
+ */
+export function serializeHast(hast: StreamupHast): SerializedStreamupHast {
+  const footnotes: Record<string, SerializedHastBlock> = {}
+  for (const [number, tree] of hast.footnotes) {
+    footnotes[number] = {
+      revision: hast.footnoteRevisions.get(number) ?? 0,
+      tree,
+    }
+  }
+  return {
+    blocks: hast.blocks.map((tree, i) => ({
+      revision: hast.blockRevisions[i] ?? 0,
+      tree,
+    })),
+    footnotes,
+    cells: hast.cells,
+    bound: hast.bound,
+  }
 }
 
 export interface HastRenderer {
@@ -95,15 +239,21 @@ function sameSet(
   return true
 }
 
+interface CachedBlock extends ParsedBlock {
+  revision: number
+}
+
 /**
  * Create a streaming Markdown-to-HAST renderer backed by the provided
  * `@pierre/words/html` implementation, with no dependency on React.
- * Unchanged blocks keep the same HAST `Root` reference across updates.
+ * Unchanged blocks keep the same HAST `Root` reference and `revision`
+ * across updates.
  */
 export function createHastRenderer(words: Words): HastRenderer {
   let renderer: ReturnType<Words['createHtmlRenderer']> | undefined
   let configuredMath: boolean | undefined
   let configuredTags: Tags | undefined
+  let nextRevision = 0
 
   let cache = {
     components: undefined as ReadonlySet<string> | undefined,
@@ -111,7 +261,7 @@ export function createHastRenderer(words: Words): HastRenderer {
     fade: false,
     tags: undefined as Tags | undefined,
     program: false,
-    map: new Map<string, ParsedBlock>(),
+    map: new Map<string, CachedBlock>(),
     fading: new Map<string, Fading>(),
   }
 
@@ -167,7 +317,7 @@ export function createHastRenderer(words: Words): HastRenderer {
       let caretAt = shape === undefined ? -1 : blocks.length - 1
       while (caretAt >= 0 && isFootnoteSection(blocks[caretAt] ?? '')) caretAt--
 
-      let onScreen: ReadonlyMap<string, ParsedBlock> | undefined
+      let onScreen: ReadonlyMap<string, CachedBlock> | undefined
       if (
         !sameSet(cache.components, components) ||
         cache.footnotes !== footnotes ||
@@ -189,14 +339,14 @@ export function createHastRenderer(words: Words): HastRenderer {
       }
 
       const { map: previous, fading } = cache
-      const next = new Map<string, ParsedBlock>()
+      const next = new Map<string, CachedBlock>()
       const nextFading = new Map<string, Fading>()
       // `place` names where the block is, which its fade state belongs to.
       const parse = (place: string, block: string, withCaret = false) => {
         const id = withCaret ? `\0${block}` : block
         let parsed = previous.get(id)
         if (parsed === undefined) {
-          parsed = parseBlock(block, {
+          const result = parseBlock(block, {
             components,
             footnotes,
             urlTransform: words.defaultUrlTransform,
@@ -214,6 +364,7 @@ export function createHastRenderer(words: Words): HastRenderer {
               if (withCaret && shape) placeCaret(tree, shape)
             },
           })
+          parsed = { ...result, revision: ++nextRevision }
         } else {
           const state = fading.get(place)
           if (state) nextFading.set(place, state)
@@ -223,14 +374,23 @@ export function createHastRenderer(words: Words): HastRenderer {
       }
 
       const body = blocks.map((block, i) => parse(`${i}`, block, i === caretAt))
+      const footnoteEntries = Array.from(
+        definitions,
+        ([footnote, content]) =>
+          [footnote, parse(`fn-${footnote}`, content)] as const,
+      )
       // Footnote contents share the cache, so an unchanged definition parses
-      // to the very same tree reference.
+      // to the very same tree reference and revision.
       const result: StreamupHast = {
         blocks: body.map(({ tree }) => tree),
+        blockRevisions: body.map(({ revision }) => revision),
         footnotes: new Map(
-          Array.from(definitions, ([footnote, content]) => [
+          footnoteEntries.map(([footnote, { tree }]) => [footnote, tree]),
+        ),
+        footnoteRevisions: new Map(
+          footnoteEntries.map(([footnote, { revision }]) => [
             footnote,
-            parse(`fn-${footnote}`, content).tree,
+            revision,
           ]),
         ),
         cells: body.flatMap(({ cells }) => cells),

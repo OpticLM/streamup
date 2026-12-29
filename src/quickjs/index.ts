@@ -7,6 +7,16 @@ import {
   type QuickJSWASMModule,
   shouldInterruptAfterDeadline,
 } from 'quickjs-emscripten-core'
+import {
+  createProgramPrelude,
+  formatInLocale,
+  invokeHandler,
+  PROGRAM_HOST_GLOBAL,
+  SIGNALS_MODULE,
+  SIGNALS_SYSTEM_MODULE,
+  unwatchExpression,
+  watchExpression,
+} from '../live/prelude.js'
 import type { Program } from '../live/program.js'
 
 export type { Program }
@@ -30,57 +40,9 @@ export interface QuickJSProgramOptions {
 
 /** alien-signals, as the program imports it. */
 const modules: Readonly<Record<string, string>> = {
-  'alien-signals/index.mjs': signals,
-  'alien-signals/system.mjs': system,
+  [SIGNALS_MODULE]: signals,
+  [SIGNALS_SYSTEM_MODULE]: system,
 }
-
-/**
- * What a program has beyond the language: `signal` and `computed`, and the
- * actions, all as globals; and numbers and dates in the user's language,
- * which QuickJS leaves out and the host's `Intl` writes. `__streamup` is the
- * host's way in: it watches an expression with an effect, which reports its
- * value as JSON, and so only data leaves the program.
- */
-const prelude = (actions: readonly string[]) => `
-import { computed, effect, signal } from 'alien-signals/index.mjs'
-const host = globalThis.__streamup
-const stops = new Map()
-host.watch = (id, read) => stops.set(id, effect(() => {
-  let json, ok = true
-  try { json = JSON.stringify(read()) } catch { ok = false }
-  host.emit(id, ok, json)
-}))
-host.unwatch = (id) => { stops.get(id)?.(); stops.delete(id) }
-globalThis.signal = signal
-globalThis.computed = computed
-for (const name of ${JSON.stringify(actions)})
-  globalThis[name] = (value) => host.act(name, JSON.stringify(value))
-for (const type of [Number, Date])
-  for (const method of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'])
-    if (method in type.prototype)
-      type.prototype[method] = function (...options) {
-        return host.locale(type.name, method, Number(this), JSON.stringify(options))
-      }
-const formatter = (write) => class {
-  constructor(...options) { this.format = (value) => write(value, options) }
-}
-globalThis.Intl = {
-  NumberFormat: formatter((value, options) => Number(value).toLocaleString(...options)),
-  DateTimeFormat: formatter((value, options) =>
-    (value === undefined ? new Date() : new Date(value)).toLocaleDateString(...options)),
-}
-`
-
-/** A number or a date as the host's `Intl` writes it, by the method's own name. */
-const inLocale = (
-  type: string,
-  method: 'toLocaleString' | 'toLocaleDateString' | 'toLocaleTimeString',
-  value: number,
-  [locale, options]: [string | string[] | undefined, object | undefined],
-): string =>
-  type === 'Number'
-    ? value.toLocaleString(locale, options)
-    : new Date(value)[method](locale, options)
 
 let quickjs: Promise<QuickJSWASMModule> | undefined
 
@@ -157,8 +119,7 @@ export async function createProgram({
   }
 
   const subscribe = (id: number, watcher: Watcher) => {
-    const read = `__streamup.watch(${id}, () => (${watcher.expression}\n))`
-    if (!evaluate(read, 'an expression')) {
+    if (!evaluate(watchExpression(id, watcher.expression), 'an expression')) {
       watcher.failed = true
       reportValue(watcher, undefined)
     }
@@ -177,7 +138,7 @@ export async function createProgram({
       locale: vm.newFunction('locale', (type, method, value, options) => {
         const [language, style] = JSON.parse(vm.getString(options))
         return vm.newString(
-          inLocale(
+          formatInLocale(
             vm.getString(type),
             vm.getString(method) as 'toLocaleString',
             vm.getNumber(value),
@@ -198,12 +159,16 @@ export async function createProgram({
       vm.setProp(host, name, fn)
       fn.dispose()
     }
-    vm.setProp(vm.global, '__streamup', host)
+    vm.setProp(vm.global, PROGRAM_HOST_GLOBAL, host)
     host.dispose()
     limit()
-    const loaded = vm.evalCode(prelude(Object.keys(actions)), 'prelude.mjs', {
-      type: 'module',
-    })
+    const loaded = vm.evalCode(
+      createProgramPrelude(Object.keys(actions)),
+      'prelude.mjs',
+      {
+        type: 'module',
+      },
+    )
     vm.unwrapResult(loaded).dispose()
     runtime.executePendingJobs()
     return vm
@@ -226,7 +191,7 @@ export async function createProgram({
       ran = cells
       for (const [id, watcher] of watchers) {
         if (!watcher.failed) continue
-        if (goesOn) evaluate(`__streamup.unwatch(${id})`, 'unwatch')
+        if (goesOn) evaluate(unwatchExpression(id), 'unwatch')
         watcher.failed = false
         subscribe(id, watcher)
       }
@@ -243,14 +208,14 @@ export async function createProgram({
       subscribe(id, watcher)
       return () => {
         watchers.delete(id)
-        evaluate(`__streamup.unwatch(${id})`, 'unwatch')
+        evaluate(unwatchExpression(id), 'unwatch')
       }
     },
     handle(statements, event) {
       acting = true
       try {
         const json = JSON.stringify(event) ?? 'undefined'
-        evaluate(`(function ($event) {${statements}\n})(${json})`, 'a handler')
+        evaluate(invokeHandler(statements, json), 'a handler')
       } finally {
         acting = false
       }

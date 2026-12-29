@@ -19,48 +19,11 @@ import { BOUND_TAG, EACH_TAG } from './live/directives.js'
 import type { Program } from './live/program.js'
 import { pastHidden } from './live/source.js'
 import { CODE_BLOCK_TAG } from './parse/code-blocks.js'
+import { resolvePacing } from './parse/pacing.js'
 import { pastFormula } from './parse/pending.js'
 import { FORMULA_TAG, TASK_CHECKBOX_TAG } from './parse/render-block.js'
-import type {
-  PacingConfig,
-  StreamupComponents,
-  StreamupProps,
-} from './types.js'
-import type { PacingOptions } from './usePacedStream.js'
+import type { StreamupComponents, StreamupProps } from './types.js'
 import { usePacedStream } from './usePacedStream.js'
-
-/**
- * `fastCps` equals `normCps`, so the rate has no step for the buffer to swing
- * around: above `high` it follows the buffer, and the text stays the same
- * `high / fastCps` seconds, about 0.4, behind a network of any speed.
- */
-const DEFAULT_PACING = {
-  tickMs: 33,
-  low: 5,
-  high: 25,
-  slowCps: 30,
-  normCps: 60,
-  fastCps: 60,
-  scaleFast: true,
-}
-
-function resolvePacing(
-  pacing: PacingConfig | boolean | undefined,
-): PacingOptions {
-  if (pacing === false) return { ...DEFAULT_PACING, tickMs: 0, always: false }
-  if (pacing === true || pacing === undefined)
-    return { ...DEFAULT_PACING, always: pacing === true }
-  return {
-    tickMs: pacing.tickMs ?? DEFAULT_PACING.tickMs,
-    low: pacing.low ?? DEFAULT_PACING.low,
-    high: pacing.high ?? DEFAULT_PACING.high,
-    slowCps: pacing.slowCps ?? DEFAULT_PACING.slowCps,
-    normCps: pacing.normCps ?? DEFAULT_PACING.normCps,
-    fastCps: pacing.fastCps ?? DEFAULT_PACING.fastCps,
-    scaleFast: pacing.scaleFast ?? DEFAULT_PACING.scaleFast,
-    always: true,
-  }
-}
 
 export function Streamup({
   words,

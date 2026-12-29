@@ -46,11 +46,20 @@ import * as words from '@pierre/words/html'
 import { createHastRenderer } from '@opticlm/streamup/hast'
 
 const renderer = createHastRenderer(words)
-const { blocks, footnotes, cells, bound } = renderer.render(markdown, {
-  incomplete: true,
-})
+const { blocks, blockRevisions, footnotes, footnoteRevisions, cells, bound } =
+  renderer.render(markdown, {
+    incomplete: true,
+  })
 renderer.dispose()
 ```
+
+`@opticlm/streamup/hast` also exports everything a non-React host (such as `quickjs-ng` + native UI) needs without pulling in React or `quickjs-emscripten`:
+
+- `serializeHast(hast)` to convert `footnotes` / `footnoteRevisions` `Map`s and block revisions into JSON-safe plain objects;
+- protocol tag constants (`BOUND_TAG`, `EACH_TAG`, `LIVE_CELL_TAG`, `VALUE_TAG`, `FORMULA_TAG`, `TASK_CHECKBOX_TAG`, `CODE_BLOCK_TAG`, `FOOTNOTE_REF_TAG`) and `tagsIn`;
+- Live UI binding helpers (`directives`, `parseEach`, `itemsOf`, `readOf`, `statementsOf`, `propOf`, `rootScope`, `eventData`, `loads`) and `Program` / `CreateProgram` types;
+- portable VM prelude helpers (`createProgramPrelude`, `watchExpression`, `unwatchExpression`, `invokeHandler`, `formatInLocale`, `PROGRAM_HOST_GLOBAL`, `SIGNALS_MODULE`, `SIGNALS_SYSTEM_MODULE`);
+- timer-free pacing state machine (`createPacer`, `DEFAULT_PACING`, `resolvePacing`, `pastFormula`, `pastHidden`).
 
 ## Adaptive typewriter pacing
 
