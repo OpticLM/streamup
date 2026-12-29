@@ -6,9 +6,10 @@ import type { FootnoteMode, FootnoteRefProps } from './footnote/types.js'
 import type { Words } from './hast/index.js'
 import type { Tags } from './live/directives.js'
 import type { CreateProgram } from './live/program.js'
+import type { PacingConfig } from './parse/pacing.js'
 import type { CaretShape } from './parse/streaming.js'
 
-export type { CaretShape, Tags, Words }
+export type { CaretShape, PacingConfig, Tags, Words }
 
 /**
  * What the component of a tag in `tags` is given: its attributes, as the
@@ -55,23 +56,6 @@ export type StreamupComponents = {
     | AnyComponent
     | keyof React.JSX.IntrinsicElements
     | undefined
-}
-
-export interface PacingConfig {
-  /** Consumer tick interval in ms. Default 33 (~30fps). `<= 0` disables pacing (synchronous passthrough). */
-  tickMs?: number
-  /** Buffer size (code points) below which the consumer slows to mask stalls. Default 5. */
-  low?: number
-  /** Buffer size (code points) at/above which the consumer speeds up to drain bursts. Default 25. */
-  high?: number
-  /** Reveal rate (code points/sec) when buffer < `low`. Default 30 (≈ 1 cp/tick). */
-  slowCps?: number
-  /** Reveal rate (code points/sec) when `low` <= buffer < `high`. Default 60 (≈ 2 cp/tick). */
-  normCps?: number
-  /** Base reveal rate (code points/sec) when buffer >= `high`. Default 60 (≈ 2 cp/tick). */
-  fastCps?: number
-  /** Scale `fastCps` up with `buffer / high`, so the reveal keeps up with a network of any speed. Default true. */
-  scaleFast?: boolean
 }
 
 export interface StreamupProps {
