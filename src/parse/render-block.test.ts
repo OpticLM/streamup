@@ -1,11 +1,12 @@
+import * as words from '@pierre/words/html'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { Streamup } from '../streamup.js'
 import type { StreamupProps } from '../types.js'
 
-const render = (md: string, props: StreamupProps = {}) =>
-  renderToStaticMarkup(createElement(Streamup, props, md))
+const render = (md: string, props: Omit<StreamupProps, 'words'> = {}) =>
+  renderToStaticMarkup(createElement(Streamup, { words, ...props }, md))
 
 describe('rendering', () => {
   it('renders GFM', () => {

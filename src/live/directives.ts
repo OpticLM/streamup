@@ -3,7 +3,6 @@ import { fromHtmlIsomorphic } from 'hast-util-from-html-isomorphic'
 import { visit } from 'unist-util-visit'
 import { CODE_BLOCK_TAG } from '../parse/code-blocks.js'
 import { loads } from '../parse/safe-urls.js'
-import type { StreamupComponents } from '../types.js'
 import { ATTRIBUTES_NAME, attributesOf, isLive, VALUE_TAG } from './source.js'
 
 /** What an element with directives renders as: `Bound`. */
@@ -50,14 +49,14 @@ export function readAttributes(
   tree: Root,
   tags: Tags,
   live: boolean,
-  components: StreamupComponents,
+  components?: ReadonlySet<string>,
 ): void {
   visit(tree, 'element', (node) => {
     const written = node.properties[ATTRIBUTES_NAME]
     const takes = tags[node.tagName]?.map((name) => name.toLowerCase())
     if (written === undefined || !takes) return
     delete node.properties[ATTRIBUTES_NAME]
-    const native = !Object.hasOwn(components, node.tagName)
+    const native = !components?.has(node.tagName)
     for (const [attribute, value] of attributesOf(String(written))) {
       const name = attribute.toLowerCase().replace(/^@/, 'v-on:')
       const taken = isDirective(name)

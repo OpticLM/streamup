@@ -1,3 +1,4 @@
+import * as words from '@pierre/words/html'
 import { cleanup, render } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -11,10 +12,16 @@ const TOKEN = '<span data-markdown="token">'
 const CARET =
   '<span data-markdown="caret" data-shape="block" aria-hidden="true"></span>'
 
+type TestProps = Omit<StreamupProps, 'words'>
+
 /** Mount a stream that reveals each change at once, and update it in place. */
-function stream(props: StreamupProps = {}) {
+function stream(props: TestProps = {}) {
   const element = (markdown: string, streaming: boolean) =>
-    createElement(Streamup, { pacing: false, ...props, streaming }, markdown)
+    createElement(
+      Streamup,
+      { words, pacing: false, ...props, streaming },
+      markdown,
+    )
   const { container, rerender } = render(element('', true))
   return {
     update(markdown: string, streaming = true) {
@@ -25,7 +32,7 @@ function stream(props: StreamupProps = {}) {
 }
 
 const plain = (markdown: string) =>
-  renderToStaticMarkup(createElement(Streamup, null, markdown))
+  renderToStaticMarkup(createElement(Streamup, { words }, markdown))
 
 describe('animated', () => {
   it('wraps each arrival of text in its own token, and keeps earlier ones', () => {
@@ -80,14 +87,18 @@ describe('animated', () => {
   it('does nothing unless streaming', () => {
     expect(
       renderToStaticMarkup(
-        createElement(Streamup, { animated: true, caret: 'block' }, 'Hi'),
+        createElement(
+          Streamup,
+          { words, animated: true, caret: 'block' },
+          'Hi',
+        ),
       ),
     ).toBe('<p>Hi</p>')
   })
 })
 
 describe('caret', () => {
-  const at = (markdown: string, props: StreamupProps = {}) =>
+  const at = (markdown: string, props: TestProps = {}) =>
     stream({ caret: 'block', ...props }).update(markdown)
 
   it('sits at the end of the last paragraph', () => {

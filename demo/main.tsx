@@ -1,3 +1,4 @@
+import * as words from '@pierre/words/html'
 import {
   Profiler,
   useCallback,
@@ -704,6 +705,7 @@ function App() {
               <Profiler id="streamup-preview" onRender={handleProfiler}>
                 <div className="markdown-body">
                   <Streamup
+                    words={words}
                     streaming={streamIsLive}
                     pacing={pacing}
                     animated={controls.animated}

@@ -1,11 +1,8 @@
+import type * as WordsHtml from '@pierre/words/html'
 import type { ElementContent, Root } from 'hast'
 import { fromHtmlIsomorphic } from 'hast-util-from-html-isomorphic'
-import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
-import type { ReactNode } from 'react'
-import { Fragment, jsx, jsxs } from 'react/jsx-runtime'
 import { visit } from 'unist-util-visit'
 import { inlineFootnotes } from '../footnote/inline-footnotes.js'
-import type { FootnoteMode } from '../footnote/types.js'
 import {
   LIVE_CELL_TAG,
   live,
@@ -13,14 +10,16 @@ import {
   type Tags,
   unwrapComponents,
 } from '../live/directives.js'
-import type { StreamupComponents } from '../types.js'
+import type { FootnoteMode } from './blocks.js'
 import { cjkAutolinkBoundary } from './cjk-autolink-boundary.js'
 import { codeBlocks } from './code-blocks.js'
 import { safeUrls } from './safe-urls.js'
 
-export interface RenderBlockOptions {
-  components: StreamupComponents
+export interface ParseBlockOptions {
+  /** Tag names rendered by custom components rather than native HTML/SVG. */
+  components?: ReadonlySet<string>
   footnotes: FootnoteMode
+  urlTransform: typeof WordsHtml.defaultUrlTransform
   /** The block is part of an active stream. */
   incomplete?: boolean
   /** The raw HTML tags the document may use. */
@@ -40,9 +39,9 @@ function markIncompleteLinks(tree: Root): void {
 }
 
 /** What a formula goes by where the document may write an `svg` itself. */
-const FORMULA_TAG = 'words-svg'
+export const FORMULA_TAG = 'words-svg'
 /** What a task's checkbox goes by. */
-const TASK_CHECKBOX_TAG = 'task-checkbox'
+export const TASK_CHECKBOX_TAG = 'task-checkbox'
 
 const isTaskCheckbox = (node: ElementContent | undefined): boolean =>
   node?.type === 'element' && node.properties.dataMarkdown === 'input'
@@ -79,56 +78,43 @@ function stripWordsMarkers(tree: Root, tags: Tags | undefined): void {
   })
 }
 
-/** A block rendered to React, with what it brings to the document's program. */
-export interface RenderedBlock {
-  element: ReactNode
+/** A block parsed to HAST, with what it brings to the document's program. */
+export interface ParsedBlock {
+  tree: Root
   /** The block's complete cells, in order. */
   cells: string[]
   /** The block binds something to the program. */
   bound: boolean
 }
 
-/** Render a block of Words' HTML to React. */
-export function renderBlock(
+/** Parse a block of Words' HTML to HAST. */
+export function parseBlock(
   html: string,
   {
     components,
     footnotes,
+    urlTransform,
     incomplete = false,
     tags,
     program = false,
     decorate,
-  }: RenderBlockOptions,
-): RenderedBlock {
+  }: ParseBlockOptions,
+): ParsedBlock {
   const tree = fromHtmlIsomorphic(html, { fragment: true })
   if (tags) {
     readAttributes(tree, tags, program, components)
     unwrapComponents(tree, tags)
   }
   if (incomplete) markIncompleteLinks(tree)
-  safeUrls(tree)
+  safeUrls(tree, urlTransform)
   cjkAutolinkBoundary(tree)
   if (footnotes === 'inline') inlineFootnotes(tree)
   codeBlocks(tree)
   const { cells, bound } = program
-    ? live(tree, LIVE_CELL_TAG in components)
+    ? live(tree, components?.has(LIVE_CELL_TAG) ?? false)
     : { cells: [], bound: false }
   markTasks(tree)
   stripWordsMarkers(tree, tags)
   decorate?.(tree)
-  const element = toJsxRuntime(tree, {
-    Fragment,
-    components: {
-      [FORMULA_TAG]: 'svg',
-      [TASK_CHECKBOX_TAG]:
-        (tags && 'input' in tags ? undefined : components.input) ?? 'input',
-      ...components,
-    },
-    ignoreInvalidStyle: true,
-    jsx,
-    jsxs,
-    passKeys: true,
-    passNode: true,
-  })
-  return { element, cells, bound }
+  return { tree, cells, bound }
 }

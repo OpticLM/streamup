@@ -1,3 +1,4 @@
+import * as words from '@pierre/words/html'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -55,7 +56,7 @@ describe('PeleRenderer', () => {
     const { container } = render(
       createElement(
         Streamup,
-        { streaming: true, pacing: false, components },
+        { words, streaming: true, pacing: false, components },
         markdown,
       ),
     )
@@ -76,7 +77,7 @@ describe('PeleRenderer', () => {
 
   it('leaves other languages to the code block it delegates to', () => {
     const out = renderToStaticMarkup(
-      createElement(Streamup, { components }, '```js\nlet a\n```'),
+      createElement(Streamup, { words, components }, '```js\nlet a\n```'),
     )
     expect(out).toBe('<pre><code class="language-js">let a\n</code></pre>')
   })

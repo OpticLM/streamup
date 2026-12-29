@@ -1,15 +1,7 @@
 import type { ReactNode } from 'react'
+import type { FootnoteMode } from '../parse/blocks.js'
 
-/**
- * How footnotes render, set with `Streamup`'s `footnotes` prop.
- *
- * - `'section'` (default): GFM — numbered references linking to a trailing
- *   `<section data-footnotes>`.
- * - `'inline'`: every reference renders through `components['footnote-ref']`,
- *   which receives the footnote's content; definitions render nowhere else.
- *   A footnote's content changing re-renders only the references to it.
- */
-export type FootnoteMode = 'section' | 'inline'
+export type { FootnoteMode }
 
 /** Props of `components['footnote-ref']` in inline footnote mode. */
 export interface FootnoteRefProps {

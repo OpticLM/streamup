@@ -1,4 +1,4 @@
-import { defaultUrlTransform } from '@pierre/words/html'
+import type * as WordsHtml from '@pierre/words/html'
 import type { Root } from 'hast'
 import { visit } from 'unist-util-visit'
 
@@ -6,12 +6,15 @@ import { visit } from 'unist-util-visit'
  * Apply Words' URL policy to the HAST tree after parsing. This also protects
  * custom decorators from reintroducing unsafe link or image destinations.
  */
-export function safeUrls(tree: Root): void {
+export function safeUrls(
+  tree: Root,
+  urlTransform: typeof WordsHtml.defaultUrlTransform,
+): void {
   visit(tree, 'element', (node) => {
     for (const key of ['href', 'src'] as const) {
       const url = node.properties[key]
       if (typeof url !== 'string') continue
-      const safe = defaultUrlTransform(url)
+      const safe = urlTransform(url)
       if (safe === undefined) delete node.properties[key]
       else node.properties[key] = safe
     }

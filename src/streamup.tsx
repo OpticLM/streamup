@@ -1,36 +1,26 @@
-import { createHtmlRenderer } from '@pierre/words/html'
+import type { Root } from 'hast'
+import { toJsxRuntime } from 'hast-util-to-jsx-runtime'
 import {
   Fragment,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from 'react'
+import { jsx, jsxs } from 'react/jsx-runtime'
 import { CodeBlock } from './code-block.js'
 import { FootnoteProvider, FootnoteRef } from './footnote/footnote-ref.js'
 import { FOOTNOTE_REF_TAG } from './footnote/inline-footnotes.js'
+import { createHastRenderer } from './hast/index.js'
 import { Bound, Each, LiveContext } from './live/bound.js'
-import { allowedHtml, BOUND_TAG, EACH_TAG } from './live/directives.js'
+import { BOUND_TAG, EACH_TAG } from './live/directives.js'
 import type { Program } from './live/program.js'
-import {
-  hasCells,
-  holdUnfinished,
-  pastHidden,
-  toMarkdown,
-} from './live/source.js'
-import {
-  holdPendingFootnote,
-  isFootnoteSection,
-  settleOpenFence,
-  splitDocument,
-} from './parse/blocks.js'
+import { pastHidden } from './live/source.js'
 import { CODE_BLOCK_TAG } from './parse/code-blocks.js'
-import { holdPending, pastFormula } from './parse/pending.js'
-import { type RenderedBlock, renderBlock } from './parse/render-block.js'
-import type { Fading } from './parse/streaming.js'
-import { fadeIn, placeCaret, shown } from './parse/streaming.js'
-import { texDelimiters } from './parse/tex.js'
+import { pastFormula } from './parse/pending.js'
+import { FORMULA_TAG, TASK_CHECKBOX_TAG } from './parse/render-block.js'
 import type {
   PacingConfig,
   StreamupComponents,
@@ -73,6 +63,7 @@ function resolvePacing(
 }
 
 export function Streamup({
+  words,
   children,
   streaming = false,
   pacing,
@@ -100,42 +91,7 @@ export function Streamup({
   )
   // More is coming until the stream ends and pacing has revealed all of it.
   const live = streaming || source !== markdown
-
   const hasProgram = createProgram !== undefined
-  const options = useMemo(
-    () => ({
-      cjk: true,
-      controls: false,
-      lineNumbers: false,
-      math,
-      allowedHtml: tags ? allowedHtml(tags) : {},
-    }),
-    [math, tags],
-  )
-  // Words' HTML renderer keeps the completed HTML and exposes code metadata.
-  const [renderer] = useState(() => createHtmlRenderer(options))
-  useEffect(() => () => renderer.dispose(), [renderer])
-  const rendererOptions = useRef(options)
-  const html = useMemo(() => {
-    if (rendererOptions.current !== options) {
-      renderer.configure(options, true)
-      rendererOptions.current = options
-    }
-    let input = math ? texDelimiters(source, live) : source
-    if (live) input = holdPending(input, math)
-    if (live && footnotes === 'inline') input = holdPendingFootnote(input)
-    if (tags) {
-      const interpolate = hasProgram && hasCells(input)
-      if (live) input = holdUnfinished(input, tags, interpolate)
-      input = toMarkdown(input, tags, interpolate)
-    }
-    const { html } = renderer.render(input, live, live)
-    return settleOpenFence(html, input, live)
-  }, [renderer, options, source, live, math, footnotes, tags, hasProgram])
-  const { blocks, footnotes: definitions } = useMemo(
-    () => splitDocument(html, footnotes),
-    [html, footnotes],
-  )
 
   const renderComponents = useMemo<StreamupComponents>(
     () => ({
@@ -147,114 +103,96 @@ export function Streamup({
     }),
     [components, footnotes],
   )
+  const componentTags = useMemo(
+    () => new Set(Object.keys(renderComponents)),
+    [renderComponents],
+  )
+  const jsxComponents = useMemo(
+    () => ({
+      [FORMULA_TAG]: 'svg',
+      [TASK_CHECKBOX_TAG]:
+        (tags && 'input' in tags ? undefined : renderComponents.input) ??
+        'input',
+      ...renderComponents,
+    }),
+    [renderComponents, tags],
+  )
 
-  // Streaming effects exist only while more text is coming, so the finished
-  // document is the same HTML as without them.
-  const fade = animated && live
-  const shape = live ? caret : undefined
-  // The caret goes into the last block of the body, not the footnote section.
-  let caretAt = shape === undefined ? -1 : blocks.length - 1
-  while (caretAt >= 0 && isFootnoteSection(blocks[caretAt] ?? '')) caretAt--
+  const hastRenderer = useMemo(() => createHastRenderer(words), [words])
+  useEffect(() => () => hastRenderer.dispose(), [hastRenderer])
 
-  // A block's element depends on its HTML, on `renderComponents` (which also
-  // changes with `footnotes`), on whether text fades, on `tags`, and on
-  // whether the document has a program. When any of the last four changes,
-  // the cache starts over: once the stream ends, every block renders again
-  // without its fade spans.
-  const cacheRef = useRef({
-    components: renderComponents,
-    fade,
-    tags,
-    hasProgram,
-    map: new Map<string, RenderedBlock>(),
-    fading: new Map<string, Fading>(),
+  const hast = useMemo(
+    () =>
+      hastRenderer.render(source, {
+        incomplete: live,
+        math,
+        footnotes,
+        animated,
+        caret,
+        tags,
+        program: hasProgram,
+        components: componentTags,
+      }),
+    [
+      hastRenderer,
+      source,
+      live,
+      math,
+      footnotes,
+      animated,
+      caret,
+      tags,
+      hasProgram,
+      componentTags,
+    ],
+  )
+
+  // Map each HAST block to its React element, reusing elements for unchanged
+  // block trees so DOM identity and inline footnote subscriptions stay stable.
+  const elementCacheRef = useRef({
+    components: jsxComponents,
+    map: new Map<Root, ReactNode>(),
   })
   const rendered = useMemo(() => {
-    let onScreen: ReadonlyMap<string, RenderedBlock> | undefined
-    if (
-      cacheRef.current.components !== renderComponents ||
-      cacheRef.current.fade !== fade ||
-      cacheRef.current.tags !== tags ||
-      cacheRef.current.hasProgram !== hasProgram
-    ) {
-      // Text already on screen does not fade in again.
-      if (fade) onScreen = cacheRef.current.map
-      cacheRef.current = {
-        components: renderComponents,
-        fade,
-        tags,
-        hasProgram,
+    if (elementCacheRef.current.components !== jsxComponents) {
+      elementCacheRef.current = {
+        components: jsxComponents,
         map: new Map(),
-        fading: new Map(),
       }
     }
-    const { map: cache, fading } = cacheRef.current
-    const next = new Map<string, RenderedBlock>()
-    const nextFading = new Map<string, Fading>()
-    // `place` names where the block is, which its fade state belongs to.
-    const render = (place: string, block: string, withCaret = false) => {
-      const id = withCaret ? `\0${block}` : block
-      let rendered = cache.get(id)
-      if (rendered === undefined) {
-        rendered = renderBlock(block, {
-          components: renderComponents,
-          footnotes,
-          incomplete: live,
-          tags,
-          program: hasProgram,
-          decorate: (tree) => {
-            if (fade)
-              nextFading.set(
-                place,
-                onScreen?.has(block)
-                  ? shown(tree)
-                  : fadeIn(tree, fading.get(place)),
-              )
-            if (withCaret && shape) placeCaret(tree, shape)
-          },
+    const cache = elementCacheRef.current.map
+    const next = new Map<Root, ReactNode>()
+    const toElement = (tree: Root): ReactNode => {
+      let element = cache.get(tree)
+      if (element === undefined) {
+        element = toJsxRuntime(tree, {
+          Fragment,
+          components: jsxComponents,
+          ignoreInvalidStyle: true,
+          jsx,
+          jsxs,
+          passKeys: true,
+          passNode: true,
         })
-      } else {
-        const state = fading.get(place)
-        if (state) nextFading.set(place, state)
       }
-      next.set(id, rendered)
-      return rendered
+      next.set(tree, element)
+      return element
     }
-    const body = blocks.map((block, i) => render(`${i}`, block, i === caretAt))
-    // Footnote contents share the cache, so an unchanged definition renders
-    // to the very same element and the store sees no change.
     const result = {
-      blocks: body.map(({ element }) => element),
+      blocks: hast.blocks.map(toElement),
       footnotes: new Map(
-        Array.from(definitions, ([footnote, content]) => [
+        Array.from(hast.footnotes, ([footnote, tree]) => [
           footnote,
-          render(`fn-${footnote}`, content).element,
+          toElement(tree),
         ]),
       ),
-      cells: body.flatMap(({ cells }) => cells),
-      bound: body.some(({ bound }) => bound),
     }
-    cacheRef.current.map = next
-    cacheRef.current.fading = nextFading
+    elementCacheRef.current.map = next
     return result
-  }, [
-    blocks,
-    definitions,
-    renderComponents,
-    footnotes,
-    fade,
-    shape,
-    caretAt,
-    live,
-    tags,
-    hasProgram,
-  ])
+  }, [hast, jsxComponents])
 
-  const program = useProgram(
-    createProgram,
-    rendered.cells.length > 0 || rendered.bound,
-  )
-  const cells = rendered.cells
+  const program = useProgram(createProgram, hast.cells.length > 0 || hast.bound)
+  const cells = hast.cells
   const cellsKey = cells.join('\0')
   // biome-ignore lint/correctness/useExhaustiveDependencies: `cellsKey` stands for `cells`, a new array every render
   useEffect(() => program?.run(cells), [program, cellsKey])
