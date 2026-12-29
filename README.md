@@ -12,12 +12,17 @@ pnpm add @opticlm/streamup react react-dom
 
 ## Usage
 
+Pass `@pierre/words/html` (or any equivalent implementation when WebAssembly is unavailable) via the `words` prop:
+
 ```tsx
+import * as words from '@pierre/words/html'
+import { Streamup } from '@opticlm/streamup'
+
 // Static
-<Streamup>{'# Hello **world**'}</Streamup>
+<Streamup words={words}>{'# Hello **world**'}</Streamup>
 
 // Streaming: heal incomplete markdown and reveal it with an adaptive typewriter
-<Streamup streaming>
+<Streamup words={words} streaming>
   {'**bold text without a closing'}
 </Streamup>
 ```
@@ -26,8 +31,25 @@ Wrap it in a styled container and the inner HTML is plain semantic elements:
 
 ```tsx
 ;<div className="typeset typeset-docs">
-  <Streamup streaming>{markdown}</Streamup>
+  <Streamup words={words} streaming>
+    {markdown}
+  </Streamup>
 </div>
+```
+
+### HAST without React
+
+To consume the HAST directly (with no dependency on React), import `createHastRenderer` from `@opticlm/streamup/hast` (also re-exported from `@opticlm/streamup`):
+
+```ts
+import * as words from '@pierre/words/html'
+import { createHastRenderer } from '@opticlm/streamup/hast'
+
+const renderer = createHastRenderer(words)
+const { blocks, footnotes, cells, bound } = renderer.render(markdown, {
+  incomplete: true,
+})
+renderer.dispose()
 ```
 
 ## Adaptive typewriter pacing
@@ -431,6 +453,7 @@ A program is anything that implements `Program`: `run(cells)`, `watch(expression
 
 | Prop         | Type                      | Default     | Description                                                                                                                                                                                                   |
 | ------------ | ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `words`      | `Words`                   | —           | Required `@pierre/words/html` implementation (`import * as words from '@pierre/words/html'`, or an equivalent when WebAssembly is unavailable)                                                                |
 | `children`   | `string`                  | `''`        | Markdown content                                                                                                                                                                                              |
 | `streaming`  | `boolean`                 | `false`     | Heal incomplete markdown and enable adaptive typewriter pacing (unless `pacing={false}`)                                                                                                                      |
 | `pacing`     | `PacingConfig \| boolean` | `undefined` | Adaptive typewriter pacing. `false` (or `tickMs <= 0`) disables it; `undefined` follows `streaming`; an object tunes the leaky bucket (`tickMs`, `low`, `high`, `slowCps`, `normCps`, `fastCps`, `scaleFast`) |

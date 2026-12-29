@@ -1,4 +1,12 @@
-import type { FootnoteMode } from '../footnote/types.js'
+/**
+ * How footnotes render:
+ *
+ * - `'section'` (default): GFM — numbered references linking to a trailing
+ *   `<section data-footnotes>`.
+ * - `'inline'`: every reference becomes a `<footnote-ref>` element and
+ *   definitions are lifted out of the body into `footnotes`.
+ */
+export type FootnoteMode = 'section' | 'inline'
 
 export interface SplitDocument {
   /** The HTML of each top-level block. */

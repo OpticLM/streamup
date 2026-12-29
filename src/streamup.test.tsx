@@ -1,9 +1,14 @@
+import * as words from '@pierre/words/html'
 import { act, cleanup, render } from '@testing-library/react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FootnoteRefProps } from './footnote/types.js'
-import { Streamup } from './streamup.js'
+import { Streamup as BaseStreamup } from './streamup.js'
+import type { StreamupProps } from './types.js'
+
+const Streamup = (props: Omit<StreamupProps, 'words'>) =>
+  createElement(BaseStreamup, { words, ...props })
 
 type NoteLog = [label: string, content: string][]
 

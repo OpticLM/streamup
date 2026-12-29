@@ -4,6 +4,7 @@ import { defineConfig } from 'tsdown'
 export default defineConfig({
   entry: [
     'src/index.ts',
+    'src/hast/index.ts',
     'src/mermaid/index.tsx',
     'src/pele/index.tsx',
     'src/quickjs/index.ts',

@@ -3,11 +3,12 @@ import type * as React from 'react'
 import type { ComponentType, ReactNode } from 'react'
 import type { CodeBlockProps } from './code-block.js'
 import type { FootnoteMode, FootnoteRefProps } from './footnote/types.js'
+import type { Words } from './hast/index.js'
 import type { Tags } from './live/directives.js'
 import type { CreateProgram } from './live/program.js'
 import type { CaretShape } from './parse/streaming.js'
 
-export type { CaretShape, Tags }
+export type { CaretShape, Tags, Words }
 
 /**
  * What the component of a tag in `tags` is given: its attributes, as the
@@ -74,6 +75,12 @@ export interface PacingConfig {
 }
 
 export interface StreamupProps {
+  /**
+   * The `@pierre/words/html` implementation to parse Markdown with. Normally
+   * `import * as words from '@pierre/words/html'`, or an equivalent
+   * implementation when WebAssembly is unavailable.
+   */
+  words: Words
   children?: string
   streaming?: boolean
   /**

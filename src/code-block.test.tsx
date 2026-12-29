@@ -1,5 +1,6 @@
 import pierreLight from '@pierre/highlights/themes/pierre-light'
 import { createHighlightsPlugin } from '@pierre/words/highlights'
+import * as words from '@pierre/words/html'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -8,8 +9,8 @@ import { CodeBlock } from './code-block.js'
 import { Streamup } from './streamup.js'
 import type { StreamupProps } from './types.js'
 
-const render = (md: string, props: StreamupProps = {}) =>
-  renderToStaticMarkup(createElement(Streamup, props, md))
+const render = (md: string, props: Omit<StreamupProps, 'words'> = {}) =>
+  renderToStaticMarkup(createElement(Streamup, { words, ...props }, md))
 
 // Shows exactly what a `code-block` component receives.
 const Probe = ({ code, language, meta, isIncomplete }: CodeBlockProps) =>

@@ -1,3 +1,4 @@
+import * as words from '@pierre/words/html'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { createElement } from 'react'
@@ -49,8 +50,10 @@ const components: StreamupComponents = {
 
 const cell = (code: string) => `\`\`\`js live\n${code}\n\`\`\`\n\n`
 
+type TestProps = Omit<StreamupProps, 'words'>
+
 /** Render `markdown` with a QuickJS program, once the program has started if it needs one. */
-async function live(markdown: string, props: StreamupProps = {}) {
+async function live(markdown: string, props: TestProps = {}) {
   let starting: Promise<unknown> | undefined
   const program = () => {
     const started = createProgram()
@@ -58,7 +61,11 @@ async function live(markdown: string, props: StreamupProps = {}) {
     return started
   }
   const view = render(
-    createElement(Streamup, { tags, components, program, ...props }, markdown),
+    createElement(
+      Streamup,
+      { words, tags, components, program, ...props },
+      markdown,
+    ),
   )
   await act(async () => {
     await starting
@@ -185,7 +192,11 @@ describe('an attribute of an element of HTML', () => {
     renderToStaticMarkup(
       createElement(
         Streamup,
-        { tags: { svg: [], circle: ['fill'], out: ['value'] }, components },
+        {
+          words,
+          tags: { svg: [], circle: ['fill'], out: ['value'] },
+          components,
+        },
         `<svg><circle fill="${value}"/></svg>`,
       ),
     )
@@ -226,7 +237,7 @@ describe('a document without a program', () => {
     const html = renderToStaticMarkup(
       createElement(
         Streamup,
-        { tags, components },
+        { words, tags, components },
         `${cell('const n = 1')}<out value="1" v-if="false"/> <span>raw</span> {{ n }}`,
       ),
     )
@@ -242,6 +253,7 @@ describe('a cell being written', () => {
       createElement(
         Streamup,
         {
+          words,
           streaming,
           pacing: false,
           tags: {},
@@ -264,8 +276,8 @@ describe('a tag Markdown draws with too', () => {
     input: ({ label }: { label?: string }) => <output>{label}</output>,
     svg: () => <figure />,
   }
-  const html = (markdown: string, props: StreamupProps = {}) =>
-    renderToStaticMarkup(createElement(Streamup, props, markdown))
+  const html = (markdown: string, props: TestProps = {}) =>
+    renderToStaticMarkup(createElement(Streamup, { words, ...props }, markdown))
 
   it("is the component's where the document wrote it, and an element where Markdown drew it", () => {
     const markdown = '- [x] done\n\nSo $x^2$'
@@ -290,7 +302,7 @@ describe('streaming', () => {
     const element = (markdown: string) =>
       createElement(
         Streamup,
-        { tags, components, streaming: true, pacing },
+        { words, tags, components, streaming: true, pacing },
         markdown,
       )
     const { container, rerender } = render(element(''))
@@ -308,7 +320,7 @@ describe('streaming', () => {
     const element = (markdown: string) =>
       createElement(
         Streamup,
-        { tags, components, streaming: true, pacing: false },
+        { words, tags, components, streaming: true, pacing: false },
         markdown,
       )
     const { container, rerender } = render(element(''))
