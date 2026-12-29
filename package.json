@@ -1,6 +1,6 @@
 {
   "name": "@opticlm/streamup",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "description": "A lightweight, headless React streaming markdown renderer, with live components",
   "type": "module",
   "types": "dist/index.d.mts",
@@ -93,8 +93,8 @@
     "quickjs-emscripten-core": "0.32.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tsdown": "^0.23.10",
-    "typescript": "^7.0.2",
+    "tsdown": "^0.23.13",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
   "engines": {
